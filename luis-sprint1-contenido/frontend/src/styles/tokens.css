@@ -1,0 +1,11 @@
+:root{
+  --color-navy:#061539;   /* azul marino: texto, fondos oscuros */
+  --color-blue:#00629B;   /* azul IEEE: acentos, enlaces, botones */
+  --color-cyan:#00B4D8;   /* cian: solo sobre fondo oscuro o relleno */
+  --color-gold:#FBBF24;   /* dorado: acento / metas; nunca texto sobre blanco */
+  --color-ink:#475569;    /* texto secundario sobre claro */
+  --color-line:#9FB4CC;
+  --color-light:#E0F2FE;
+  --font-display:"Plus Jakarta Sans",Inter,sans-serif; /* 800 en titulares */
+  --font-sans:Inter,sans-serif;
+}

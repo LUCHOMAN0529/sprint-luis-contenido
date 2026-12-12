@@ -1,0 +1,6 @@
+.seccion { padding: 3rem 1rem; max-width: 800px; margin: 0 auto; text-align: left; }
+.seccion h2 { font-family: var(--font-display); font-weight: 800; color: var(--color-navy); }
+.seccion { font-family: var(--font-sans); color: var(--color-navy); }
+.bloque ul { line-height: 1.6; }
+.acciones { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-top: 1.5rem; }
+.acciones a { color: var(--color-blue); font-weight: 600; }

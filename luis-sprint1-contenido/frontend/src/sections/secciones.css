@@ -1,0 +1,13 @@
+/* Estilos compartidos de las secciones de contenido (Luis).
+   Colores y tipografías oficiales: src/styles/tokens.css (Paquete Webmasters, 03_Marca).
+   Las fuentes Inter y Plus Jakarta Sans se cargan en index.html (ver LEEME). */
+@import '../styles/tokens.css';
+
+.dato-pendiente {
+  background: #fff3cd;
+  color: #5c4500;
+  border: 1px dashed #b08a00;
+  border-radius: 4px;
+  padding: 0 4px;
+  font-style: italic;
+}

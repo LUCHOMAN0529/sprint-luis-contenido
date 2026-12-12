@@ -1,0 +1,10 @@
+.seccion { padding: 3rem 1rem; max-width: 1100px; margin: 0 auto; }
+.seccion h2 { font-family: var(--font-display); font-weight: 800; color: var(--color-navy); }
+.seccion { font-family: var(--font-sans); color: var(--color-navy); }
+.rejilla { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.tarjeta { border: 1px solid var(--color-line); border-radius: 10px; padding: 1.25rem; text-align: center; }
+.foto { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; }
+.cargo { font-size: .9rem; color: var(--color-ink); }
+.tema { font-weight: 600; }
+.botonBio { background: none; border: 1px solid var(--color-blue); color: var(--color-blue); border-radius: 6px; padding: .4rem .8rem; cursor: pointer; }
+.bio { text-align: left; font-size: .9rem; line-height: 1.5; margin-top: .75rem; }
