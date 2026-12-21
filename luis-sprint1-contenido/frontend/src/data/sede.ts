@@ -4,7 +4,8 @@
 // jornada de 8:00 a. m. a 12:00 m. y de 2:00 p. m. a 5:00 p. m.
 // El auditorio queda en el tercer piso de la Sede 3 de la Universidad Simón Bolívar,
 // Carrera 59 # 58-135 (documento de espacios de la Universidad; confirmado el piso por el equipo).
-// Falta el transporte público (rutas o estaciones cercanas).
+// Buses: rutas reportadas en la zona de la Universidad (consulta del equipo, 21 dic 2026).
+// Quien viene de otra ciudad llega en carro: basta con la dirección.
 export type Sede = {
   nombre: string
   direccion: string
@@ -32,6 +33,6 @@ export const sede: Sede = {
     { titulo: 'Para llegar al auditorio', texto: 'Al pasar la entrada sigue derecho, gira a la derecha y continúa hasta el ascensor. El auditorio está en el tercer piso.' },
     { titulo: 'Accesibilidad', texto: 'Hay rampas y ascensor hasta el tercer piso.' },
     { titulo: 'Parqueadero', texto: 'La sede no tiene parqueadero para asistentes.' },
-    { titulo: 'Transporte público', texto: 'PENDIENTE: rutas de bus o estaciones de Transmetro cercanas' },
+    { titulo: 'Buses que pasan cerca', texto: 'Alimentador de Transmetro A8-3 Prado y buses B18, C12, C13 y C14.' },
   ],
 }
