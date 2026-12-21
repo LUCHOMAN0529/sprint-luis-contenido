@@ -3,7 +3,10 @@ import { esPendiente } from '../data/pendiente.js'
 import Pendiente from './Pendiente.jsx'
 import Seccion from './Seccion.jsx'
 
-/** HU-08. Logos de terceros en su propia franja, nunca junto al logo del congreso. */
+/**
+ * HU-08. Logos de terceros en su propia franja, nunca junto al logo del congreso.
+ * Los logos son a color, así que van sobre una tarjeta clara para que se lean en el tema oscuro.
+ */
 export default function Avales() {
   const grupos = agruparPorTipo(avales)
   return (
@@ -14,7 +17,9 @@ export default function Avales() {
           <ul className="avales__lista">
             {g.items.map((a) => {
               const contenido = a.logo ? (
-                <img src={a.logo} alt={a.nombre} className="avales__logo" loading="lazy" />
+                <span className="avales__tarjeta">
+                  <img src={a.logo} alt={a.nombre} className="avales__logo" loading="lazy" />
+                </span>
               ) : (
                 <span className="avales__nombre">
                   <Pendiente texto={a.nombre} />

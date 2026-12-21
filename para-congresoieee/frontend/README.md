@@ -80,6 +80,7 @@ src/
   data/congreso.js          ← fechas y textos (también las usa Fechas clave)
   data/fechas.js  reglas.js  sede.js  conferencistas.js  avales.js  pendiente.js
                             ← datos de las secciones HU-06 a HU-10 (lo que falta dice PENDIENTE)
+  assets/avales/*.webp      ← logos de la Rama, la Universidad y los capítulos (HU-08)
   hooks/useCountdown.js     ← cuenta regresiva alineada al segundo
   hooks/useReducedMotion.js
   components/

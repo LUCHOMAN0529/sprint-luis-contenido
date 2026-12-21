@@ -39,7 +39,7 @@ Verificado: `npm run build` sin errores; sin scroll horizontal de 320 a 1920 px;
 
 ## Pendiente (no bloquea)
 - HU-07: la lista de ponentes está vacía a propósito y la sección muestra «Próximamente»; se llena el próximo mes.
-- HU-08: logos y permiso de uso.
+- HU-08: los logos ya están (carpeta «Logos» del Drive de la Rama, en `src/assets/avales/`). Falta el permiso de uso de la Presidencia de la Rama y el enlace de la Rama.
 - HU-09: fecha de apertura de la convocatoria.
 - HU-10: idioma, máximo de autores y PDF.
 - Menú: las secciones tienen `#fechas`, `#reglas`, `#conferencistas`, `#sede`, `#avales`. El botón «Ver convocatoria» del hero apunta a `#convocatoria`, que aún no existe: acordar si va a Fechas clave o a la sección de Andrés.
