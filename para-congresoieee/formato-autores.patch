@@ -1,0 +1,72 @@
+From 5d408669a27b245b9bb5975875534551ec30a791 Mon Sep 17 00:00:00 2001
+From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:29:00 +0000
+Subject: [PATCH] =?UTF-8?q?feat(reglas):=20bot=C3=B3n=20para=20descargar?=
+ =?UTF-8?q?=20el=20formato=20para=20autores=20(Word)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+El equipo pasó el formato con el que se presentan los trabajos: la plantilla
+IEEE de artículos en español, alojada por la Rama IEEE de la USTA. Queda en
+data/reglas.js (FORMATO_AUTORES), junto al enlace a la guía de Andrés (HU-11).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
+---
+ frontend/src/components/Reglas.jsx | 14 +++++++++++++-
+ frontend/src/data/reglas.js        | 10 ++++++++++
+ 2 files changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/frontend/src/components/Reglas.jsx b/frontend/src/components/Reglas.jsx
+index 95100a8..dc2e722 100644
+--- a/frontend/src/components/Reglas.jsx
++++ b/frontend/src/components/Reglas.jsx
+@@ -1,4 +1,4 @@
+-import { reglas, ENLACE_GUIA_AUTORES, PDF_REGLAS } from '../data/reglas.js'
++import { reglas, ENLACE_GUIA_AUTORES, FORMATO_AUTORES, PDF_REGLAS } from '../data/reglas.js'
+ import { esPendiente } from '../data/pendiente.js'
+ import HudFrame from './HudFrame.jsx'
+ import Pendiente from './Pendiente.jsx'
+@@ -41,6 +41,18 @@ export default function Reglas() {
+             <ArrowIcon />
+           </span>
+         </a>
++        <a
++          className="btn btn--ghost"
++          href={FORMATO_AUTORES}
++          target="_blank"
++          rel="noopener noreferrer"
++          aria-label="Descargar el formato para autores (documento de Word, abre en otra pestaña)"
++        >
++          <span className="btn__label">Formato para autores (Word)</span>
++          <span className="btn__icon">
++            <ArrowIcon />
++          </span>
++        </a>
+         {esPendiente(PDF_REGLAS) ? (
+           <span className="pendiente">PDF de reglas pendiente</span>
+         ) : (
+diff --git a/frontend/src/data/reglas.js b/frontend/src/data/reglas.js
+index f24019e..8dd4e0c 100644
+--- a/frontend/src/data/reglas.js
++++ b/frontend/src/data/reglas.js
+@@ -38,5 +38,15 @@ export const reglas = [
+ /** Ancla de la sección de plantilla y guía para autores (HU-11, Andrés). */
+ export const ENLACE_GUIA_AUTORES = '#guia-autores'
+ 
++/**
++ * Formato para presentar los trabajos (Word). Lo envió el equipo el 21 dic 2026.
++ * Es la plantilla IEEE de artículos traducida al español, alojada por la Rama IEEE
++ * de la Universidad Santo Tomás (2009). Si el Comité científico publica una
++ * plantilla propia del congreso, se cambia este enlace (o se pone el archivo en
++ * frontend/public/ y aquí su ruta).
++ */
++export const FORMATO_AUTORES =
++  'https://ewh.ieee.org/sb/colombia/usta/FORMATOS/Formato%20presentacion%20documentos%20IEEE%20ES.doc'
++
+ /** PDF descargable: poner el archivo en frontend/public/ y escribir su ruta, por ejemplo '/reglas-participacion.pdf'. */
+ export const PDF_REGLAS = 'PENDIENTE'
+-- 
+2.43.0
+
