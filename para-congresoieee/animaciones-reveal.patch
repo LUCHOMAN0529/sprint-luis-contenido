@@ -1,0 +1,260 @@
+From 45457988b4edd894e2220ac40c787036bdfd99bb Mon Sep 17 00:00:00 2001
+From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:27:32 +0000
+Subject: [PATCH] feat(contenido): las secciones HU-06 a HU-10 entran con el
+ Reveal de Adam
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Mismo efecto de entrada que El congreso y Capítulos, sin animaciones nuevas:
+- Fechas clave: la lista entra completa
+- Reglas: cada bloque, uno tras otro
+- Conferencistas: la tarjeta «Próximamente»
+- Sede: el mapa
+- Avales: cada logo (el retraso se limita a 5 pasos)
+Con «reducir movimiento» activado se comporta como el resto del sitio.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
+---
+ frontend/src/components/Avales.jsx         |  7 +++--
+ frontend/src/components/Conferencistas.jsx | 18 ++++++++---
+ frontend/src/components/FechasClave.jsx    | 35 ++++++++++++----------
+ frontend/src/components/Reglas.jsx         | 25 +++++++++-------
+ frontend/src/components/Sede.jsx           | 27 +++++++++--------
+ frontend/src/styles/secciones.css          |  6 ++++
+ 6 files changed, 72 insertions(+), 46 deletions(-)
+
+diff --git a/frontend/src/components/Avales.jsx b/frontend/src/components/Avales.jsx
+index 3eff9f3..d7a5ec5 100644
+--- a/frontend/src/components/Avales.jsx
++++ b/frontend/src/components/Avales.jsx
+@@ -1,6 +1,7 @@
+ import { avales, agruparPorTipo, TITULOS_TIPO } from '../data/avales.js'
+ import { esPendiente } from '../data/pendiente.js'
+ import Pendiente from './Pendiente.jsx'
++import Reveal from './Reveal.jsx'
+ import Seccion from './Seccion.jsx'
+ 
+ /**
+@@ -15,7 +16,7 @@ export default function Avales() {
+         <div key={g.tipo} className="avales__grupo">
+           <h3 className="avales__titulo">{TITULOS_TIPO[g.tipo]}</h3>
+           <ul className="avales__lista">
+-            {g.items.map((a) => {
++            {g.items.map((a, n) => {
+               const contenido = a.logo ? (
+                 <span className="avales__tarjeta">
+                   <img src={a.logo} alt={a.nombre} className="avales__logo" loading="lazy" />
+@@ -26,7 +27,7 @@ export default function Avales() {
+                 </span>
+               )
+               return (
+-                <li key={a.id}>
++                <Reveal as="li" key={a.id} delay={Math.min(n, 5)}>
+                   {esPendiente(a.url) ? (
+                     contenido
+                   ) : (
+@@ -40,7 +41,7 @@ export default function Avales() {
+                       {contenido}
+                     </a>
+                   )}
+-                </li>
++                </Reveal>
+               )
+             })}
+           </ul>
+diff --git a/frontend/src/components/Conferencistas.jsx b/frontend/src/components/Conferencistas.jsx
+index 0ff5fd0..a982a43 100644
+--- a/frontend/src/components/Conferencistas.jsx
++++ b/frontend/src/components/Conferencistas.jsx
+@@ -1,6 +1,7 @@
+ import { useState } from 'react'
+ import { conferencistas } from '../data/conferencistas.js'
+ import HudFrame from './HudFrame.jsx'
++import Reveal from './Reveal.jsx'
+ import Pendiente from './Pendiente.jsx'
+ import Seccion from './Seccion.jsx'
+ 
+@@ -53,11 +54,20 @@ function Ponente({ c }) {
+ /** HU-07. Para agregar un ponente basta añadirlo en src/data/conferencistas.js. */
+ export default function Conferencistas() {
+   return (
+-    <Seccion id="conferencistas" nav="programa" index="03" etiqueta="Conferencistas" titulo="Conferencistas" acento="invitados">
++    <Seccion
++      id="conferencistas"
++      nav="programa"
++      index="03"
++      etiqueta="Conferencistas"
++      titulo="Conferencistas"
++      acento="invitados"
++    >
+       {conferencistas.length === 0 ? (
+-        <HudFrame className="ponentes__pronto">
+-          <p className="ponentes__pronto-texto">Próximamente anunciaremos a los conferencistas invitados.</p>
+-        </HudFrame>
++        <Reveal>
++          <HudFrame className="ponentes__pronto">
++            <p className="ponentes__pronto-texto">Próximamente anunciaremos a los conferencistas invitados.</p>
++          </HudFrame>
++        </Reveal>
+       ) : (
+         <div className="ponentes">
+           {conferencistas.map((c) => (
+diff --git a/frontend/src/components/FechasClave.jsx b/frontend/src/components/FechasClave.jsx
+index 2134939..397e043 100644
+--- a/frontend/src/components/FechasClave.jsx
++++ b/frontend/src/components/FechasClave.jsx
+@@ -1,4 +1,5 @@
+ import { fechasClave, calcularEstados, formatearRango, hoyEnColombia } from '../data/fechas.js'
++import Reveal from './Reveal.jsx'
+ import Seccion from './Seccion.jsx'
+ 
+ const ETIQUETA = { vencida: 'Cerrada', proxima: 'Próxima', futura: '', pendiente: '' }
+@@ -16,22 +17,24 @@ export default function FechasClave({ hoy = hoyEnColombia() }) {
+       acento="clave"
+       entrada="Todas las fechas van en hora de Colombia. La próxima se resalta sola."
+     >
+-      <ol className="fechas">
+-        {fechasClave.map((f) => {
+-          const estado = estados[f.id]
+-          return (
+-            <li
+-              key={f.id}
+-              className={`fechas__item fechas__item--${estado}`}
+-              aria-current={estado === 'proxima' ? 'step' : undefined}
+-            >
+-              <span className="fechas__titulo">{f.titulo}</span>
+-              <span className="fechas__fecha">{formatearRango(f.fecha, f.fechaFin)}</span>
+-              {ETIQUETA[estado] && <span className="fechas__tag">{ETIQUETA[estado]}</span>}
+-            </li>
+-          )
+-        })}
+-      </ol>
++      <Reveal>
++        <ol className="fechas">
++          {fechasClave.map((f) => {
++            const estado = estados[f.id]
++            return (
++              <li
++                key={f.id}
++                className={`fechas__item fechas__item--${estado}`}
++                aria-current={estado === 'proxima' ? 'step' : undefined}
++              >
++                <span className="fechas__titulo">{f.titulo}</span>
++                <span className="fechas__fecha">{formatearRango(f.fecha, f.fechaFin)}</span>
++                {ETIQUETA[estado] && <span className="fechas__tag">{ETIQUETA[estado]}</span>}
++              </li>
++            )
++          })}
++        </ol>
++      </Reveal>
+     </Seccion>
+   )
+ }
+diff --git a/frontend/src/components/Reglas.jsx b/frontend/src/components/Reglas.jsx
+index e9bcaaa..95100a8 100644
+--- a/frontend/src/components/Reglas.jsx
++++ b/frontend/src/components/Reglas.jsx
+@@ -2,6 +2,7 @@ import { reglas, ENLACE_GUIA_AUTORES, PDF_REGLAS } from '../data/reglas.js'
+ import { esPendiente } from '../data/pendiente.js'
+ import HudFrame from './HudFrame.jsx'
+ import Pendiente from './Pendiente.jsx'
++import Reveal from './Reveal.jsx'
+ import Seccion from './Seccion.jsx'
+ import { ArrowIcon } from './Icons.jsx'
+ 
+@@ -18,17 +19,19 @@ export default function Reglas() {
+       entrada="Lo que necesitas saber antes de postular un trabajo o un póster."
+     >
+       <div className="reglas">
+-        {reglas.map((b) => (
+-          <HudFrame key={b.titulo} className="reglas__bloque">
+-            <h3 className="reglas__titulo">{b.titulo}</h3>
+-            <ul className="reglas__lista">
+-              {b.puntos.map((p, i) => (
+-                <li key={i}>
+-                  <Pendiente texto={p} />
+-                </li>
+-              ))}
+-            </ul>
+-          </HudFrame>
++        {reglas.map((b, n) => (
++          <Reveal key={b.titulo} delay={n} className="reglas__item">
++            <HudFrame className="reglas__bloque">
++              <h3 className="reglas__titulo">{b.titulo}</h3>
++              <ul className="reglas__lista">
++                {b.puntos.map((p, i) => (
++                  <li key={i}>
++                    <Pendiente texto={p} />
++                  </li>
++                ))}
++              </ul>
++            </HudFrame>
++          </Reveal>
+         ))}
+       </div>
+       <div className="seccion__acciones">
+diff --git a/frontend/src/components/Sede.jsx b/frontend/src/components/Sede.jsx
+index 4a60d8c..8e4053f 100644
+--- a/frontend/src/components/Sede.jsx
++++ b/frontend/src/components/Sede.jsx
+@@ -1,6 +1,7 @@
+ import { sede } from '../data/sede.js'
+ import { esPendiente } from '../data/pendiente.js'
+ import HudFrame from './HudFrame.jsx'
++import Reveal from './Reveal.jsx'
+ import Pendiente from './Pendiente.jsx'
+ import Seccion from './Seccion.jsx'
+ import { ArrowIcon } from './Icons.jsx'
+@@ -69,18 +70,20 @@ export default function Sede() {
+             ))}
+           </ul>
+         </div>
+-        <HudFrame className="sede__mapa">
+-          {hayMapa ? (
+-            <iframe
+-              title={`Mapa de ${sede.nombre}`}
+-              src={`https://www.google.com/maps?q=${destino}&output=embed`}
+-              loading="lazy"
+-              referrerPolicy="no-referrer-when-downgrade"
+-            />
+-          ) : (
+-            <span className="pendiente">El mapa aparece cuando se confirme la dirección.</span>
+-          )}
+-        </HudFrame>
++        <Reveal delay={1} className="sede__mapa-wrap">
++          <HudFrame className="sede__mapa">
++            {hayMapa ? (
++              <iframe
++                title={`Mapa de ${sede.nombre}`}
++                src={`https://www.google.com/maps?q=${destino}&output=embed`}
++                loading="lazy"
++                referrerPolicy="no-referrer-when-downgrade"
++              />
++            ) : (
++              <span className="pendiente">El mapa aparece cuando se confirme la dirección.</span>
++            )}
++          </HudFrame>
++        </Reveal>
+       </div>
+     </Seccion>
+   )
+diff --git a/frontend/src/styles/secciones.css b/frontend/src/styles/secciones.css
+index ae1341b..42e1b6d 100644
+--- a/frontend/src/styles/secciones.css
++++ b/frontend/src/styles/secciones.css
+@@ -383,3 +383,9 @@
+     display: none;
+   }
+ }
++
++/* Reveal (de Adam) envuelve cada bloque: que el bloque siga llenando su celda. */
++.reglas__item,
++.sede__mapa-wrap {
++  display: grid;
++}
+-- 
+2.43.0
+
