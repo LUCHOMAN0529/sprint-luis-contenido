@@ -52,12 +52,12 @@ describe('utilidades', () => {
 
 import { fechasClave, INAUGURACION } from '../src/data/fechas'
 describe('datos oficiales', () => {
-  it('el congreso va del 16 al 18 de junio de 2027', () => {
+  it('el congreso es el 19 de agosto de 2027', () => {
     const ev = fechasClave.find((f) => f.id === 'evento')
-    expect(ev?.fecha).toBe('2027-06-16')
-    expect(ev?.fechaFin).toBe('2027-06-18')
+    expect(ev?.fecha).toBe('2027-08-19')
+    expect(ev?.fechaFin).toBeUndefined()
   })
-  it('la inauguración es a las 8:30 a. m. de Colombia', () => {
-    expect(new Date(INAUGURACION).toISOString()).toBe('2027-06-16T13:30:00.000Z')
+  it('empieza a las 8:00 a. m. de Colombia', () => {
+    expect(new Date(INAUGURACION).toISOString()).toBe('2027-08-19T13:00:00.000Z')
   })
 })

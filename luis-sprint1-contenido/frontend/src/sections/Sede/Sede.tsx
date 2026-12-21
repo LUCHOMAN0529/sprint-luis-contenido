@@ -17,6 +17,22 @@ export default function Sede() {
           <p>
             <Valor texto={sede.direccion} />, <Valor texto={sede.ciudad} />
           </p>
+          {(sede.horario.length > 0 || sede.aforo != null) && (
+            <dl className={s.ficha}>
+              {sede.horario.length > 0 && (
+                <>
+                  <dt>Horario</dt>
+                  <dd>De {sede.horario.join(' y de ')}</dd>
+                </>
+              )}
+              {sede.aforo != null && (
+                <>
+                  <dt>Aforo máximo</dt>
+                  <dd>{sede.aforo} personas</dd>
+                </>
+              )}
+            </dl>
+          )}
           <div className={s.botones}>
             <a
               className={s.boton}

@@ -22,10 +22,10 @@ le quede un PENDIENTE.
 
 | Sección | Cargado del paquete | Sigue PENDIENTE | A quién pedirlo |
 | --- | --- | --- | --- |
-| HU-06 Sede | Ciudad: Barranquilla | Sede (auditorios sin confirmar), dirección, mapa, indicaciones | Logística |
+| HU-06 Sede | Auditorio Jorge Artel, Barranquilla, horario 8:00–12:00 y 14:00–17:00, aforo 200 | Dirección, mapa, indicaciones | Logística |
 | HU-07 Conferencistas | Nada: los DLP se solicitan en diciembre | Nombres, fotos, biografías y títulos | Cada capítulo, vía presidencia de la Rama |
 | HU-08 Avales | Rama, Universidad, 7 sociedades y WIE (nombres y enlaces) | Logos y permiso de uso; enlace de la Rama | Presidencia de la Rama |
-| HU-09 Fechas | 6 fechas oficiales, congreso 16 a 18 de junio de 2027, inauguración 8:30 a. m. | Apertura de la convocatoria (propuesta febrero) | Comité científico |
+| HU-09 Fechas | 6 fechas oficiales, congreso 19 de agosto de 2027, inicio 8:00 a. m. | Apertura de la convocatoria (propuesta febrero) | Comité científico |
 | HU-10 Reglas | Pago previo, sin reembolso, 2 a 4 páginas, doble ciego, ISBN y DOI, premios | Idioma, máximo de autores, PDF, aprobación final | Comité científico |
 
 Reglas de marca que respetan los componentes: colores y fuentes de `src/styles/tokens.css`
@@ -73,6 +73,6 @@ npx vitest run pruebas
 
 ## A acordar con el equipo
 
-- Adam (HU-02 cuenta regresiva) importa `INAUGURACION` de `src/data/fechas.ts` (16 de junio de 2027, 8:30 a. m., hora de Colombia), para no tener dos fechas distintas.
+- Adam (HU-02 cuenta regresiva) importa `INAUGURACION` de `src/data/fechas.ts` (19 de agosto de 2027, 8:00 a. m., hora de Colombia), para no tener dos fechas distintas.
 - Andrés: id de su sección de plantilla y guía (por defecto `#guia-autores`).
 - Estilos: cada sección usa CSS Modules, así no choca con App.css ni index.css.

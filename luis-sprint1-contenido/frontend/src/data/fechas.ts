@@ -11,6 +11,7 @@ export type FechaClave = {
 }
 
 // Fuente: Paquete Webmasters, datos-del-congreso.md (28 nov 2026).
+// Actualización del equipo (21 dic 2026): el congreso pasa al 19 de agosto de 2027, un solo día.
 export const fechasClave: FechaClave[] = [
   { id: 'apertura', titulo: 'Apertura de la convocatoria (propuesta: febrero de 2027)', fecha: 'PENDIENTE' },
   { id: 'inicio-revision', titulo: 'Empieza la revisión y la notificación continua', fecha: '2027-03-14' },
@@ -18,11 +19,11 @@ export const fechasClave: FechaClave[] = [
   { id: 'cierre-preventa', titulo: 'Cierra la preventa de inscripciones', fecha: '2027-04-30' },
   { id: 'cierre-envios', titulo: 'Último día para postular trabajos (11:59 p. m., hora de Colombia)', fecha: '2027-05-01' },
   { id: 'notificacion', titulo: 'Última notificación', fecha: '2027-05-08' },
-  { id: 'evento', titulo: 'Congreso', fecha: '2027-06-16', fechaFin: '2027-06-18' },
+  { id: 'evento', titulo: 'Congreso', fecha: '2027-08-19' },
 ]
 
-/** Inauguración, para la cuenta regresiva de Adam (HU-02): 16 jun 2027, 8:30 a. m., hora de Colombia. */
-export const INAUGURACION = '2027-06-16T08:30:00-05:00'
+/** Inicio del congreso, para la cuenta regresiva de Adam (HU-02): 19 ago 2027, 8:00 a. m., hora de Colombia. */
+export const INAUGURACION = '2027-08-19T08:00:00-05:00'
 
 export const FECHA_INICIO_EVENTO = fechasClave.find((f) => f.id === 'evento')?.fecha ?? 'PENDIENTE'
 
