@@ -1,0 +1,220 @@
+From cc5b71b814735e9e02fd19897cb98f7d3aa3b59e Mon Sep 17 00:00:00 2001
+From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:18:29 +0000
+Subject: [PATCH] =?UTF-8?q?style(contenido):=20secciones=20HU-06=20a=20HU-?=
+ =?UTF-8?q?10=20con=20SectionHead=20y=20la=20numeraci=C3=B3n=20de=20Adam?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Seccion.jsx usa .sec, .sec__bg, .sec__inner y SectionHead, igual que El congreso
+- Fechas clave pasa a id="convocatoria" (02): el menú y «Ver convocatoria» ya llegan
+- data-nav: Fechas y Reglas resaltan Convocatoria; Conferencistas, Programa (HU-30)
+- Numeración: 02 Fechas, 02.2 Reglas, 03 Conferencistas, 06 Sede, 07 Avales
+- secciones.css sin el panel propio; solo el contenido de cada sección
+- Mapa de la sede: se busca por el nombre del lugar (con la dirección salía el
+  Teatro José Consuegra Higgins)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
+---
+ frontend/src/components/Avales.jsx         |  2 +-
+ frontend/src/components/Conferencistas.jsx |  2 +-
+ frontend/src/components/FechasClave.jsx    | 10 ++++++-
+ frontend/src/components/Reglas.jsx         | 10 ++++++-
+ frontend/src/components/Seccion.jsx        | 25 +++++++++-------
+ frontend/src/components/Sede.jsx           |  2 +-
+ frontend/src/data/sede.js                  |  4 ++-
+ frontend/src/styles/secciones.css          | 33 ++++------------------
+ 8 files changed, 44 insertions(+), 44 deletions(-)
+
+diff --git a/frontend/src/components/Avales.jsx b/frontend/src/components/Avales.jsx
+index 6f96cc7..3eff9f3 100644
+--- a/frontend/src/components/Avales.jsx
++++ b/frontend/src/components/Avales.jsx
+@@ -10,7 +10,7 @@ import Seccion from './Seccion.jsx'
+ export default function Avales() {
+   const grupos = agruparPorTipo(avales)
+   return (
+-    <Seccion id="avales" etiqueta="Respaldo" titulo="Avales y aliados">
++    <Seccion id="avales" index="07" etiqueta="Avales" titulo="Avales y" acento="aliados">
+       {grupos.map((g) => (
+         <div key={g.tipo} className="avales__grupo">
+           <h3 className="avales__titulo">{TITULOS_TIPO[g.tipo]}</h3>
+diff --git a/frontend/src/components/Conferencistas.jsx b/frontend/src/components/Conferencistas.jsx
+index d34766a..0ff5fd0 100644
+--- a/frontend/src/components/Conferencistas.jsx
++++ b/frontend/src/components/Conferencistas.jsx
+@@ -53,7 +53,7 @@ function Ponente({ c }) {
+ /** HU-07. Para agregar un ponente basta añadirlo en src/data/conferencistas.js. */
+ export default function Conferencistas() {
+   return (
+-    <Seccion id="conferencistas" etiqueta="Ponentes" titulo="Conferencistas invitados">
++    <Seccion id="conferencistas" nav="programa" index="03" etiqueta="Conferencistas" titulo="Conferencistas" acento="invitados">
+       {conferencistas.length === 0 ? (
+         <HudFrame className="ponentes__pronto">
+           <p className="ponentes__pronto-texto">Próximamente anunciaremos a los conferencistas invitados.</p>
+diff --git a/frontend/src/components/FechasClave.jsx b/frontend/src/components/FechasClave.jsx
+index 8af83c1..2134939 100644
+--- a/frontend/src/components/FechasClave.jsx
++++ b/frontend/src/components/FechasClave.jsx
+@@ -7,7 +7,15 @@ const ETIQUETA = { vencida: 'Cerrada', proxima: 'Próxima', futura: '', pendient
+ export default function FechasClave({ hoy = hoyEnColombia() }) {
+   const estados = calcularEstados(fechasClave, hoy)
+   return (
+-    <Seccion id="fechas" etiqueta="Convocatoria" titulo="Fechas clave">
++    <Seccion
++      id="convocatoria"
++      nav="convocatoria"
++      index="02"
++      etiqueta="Convocatoria"
++      titulo="Fechas"
++      acento="clave"
++      entrada="Todas las fechas van en hora de Colombia. La próxima se resalta sola."
++    >
+       <ol className="fechas">
+         {fechasClave.map((f) => {
+           const estado = estados[f.id]
+diff --git a/frontend/src/components/Reglas.jsx b/frontend/src/components/Reglas.jsx
+index 35b0c0d..e9bcaaa 100644
+--- a/frontend/src/components/Reglas.jsx
++++ b/frontend/src/components/Reglas.jsx
+@@ -8,7 +8,15 @@ import { ArrowIcon } from './Icons.jsx'
+ /** HU-10 Reglas de participación. */
+ export default function Reglas() {
+   return (
+-    <Seccion id="reglas" etiqueta="Convocatoria" titulo="Reglas de participación">
++    <Seccion
++      id="reglas"
++      nav="convocatoria"
++      index="02.2"
++      etiqueta="Reglas"
++      titulo="Reglas de"
++      acento="participación"
++      entrada="Lo que necesitas saber antes de postular un trabajo o un póster."
++    >
+       <div className="reglas">
+         {reglas.map((b) => (
+           <HudFrame key={b.titulo} className="reglas__bloque">
+diff --git a/frontend/src/components/Seccion.jsx b/frontend/src/components/Seccion.jsx
+index fe82cf2..62eed58 100644
+--- a/frontend/src/components/Seccion.jsx
++++ b/frontend/src/components/Seccion.jsx
+@@ -1,14 +1,19 @@
+-/** Envoltura común de las secciones de contenido: etiqueta tipo HUD + título. */
+-export default function Seccion({ id, etiqueta, titulo, className = '', children }) {
+-  const idTitulo = `${id}-titulo`
++import SectionHead from './SectionHead.jsx'
++
++/**
++ * Envoltura de las secciones HU-06 a HU-10. Usa la misma estructura que las
++ * secciones de Adam (.sec, .sec__bg, .sec__inner y SectionHead), así el
++ * encabezado «02 // Convocatoria», el título con la parte dorada y el resaltado
++ * del menú (data-nav, HU-30) se ven y funcionan igual en toda la página.
++ */
++export default function Seccion({ id, index, etiqueta, titulo, acento, entrada, nav, className = '', children }) {
++  const idTitulo = `${id}-title`
+   return (
+-    <section id={id} className={`seccion ${className}`} aria-labelledby={idTitulo}>
+-      <div className="seccion__inner">
+-        <p className="seccion__kicker">// {etiqueta}</p>
+-        <h2 id={idTitulo} className="seccion__title">
+-          {titulo}
+-        </h2>
+-        {children}
++    <section id={id} data-nav={nav} className={`sec seccion ${className}`} aria-labelledby={idTitulo}>
++      <div className="sec__bg" aria-hidden="true" />
++      <div className="sec__inner">
++        <SectionHead id={idTitulo} index={index} label={etiqueta} title={titulo} accent={acento} lead={entrada} />
++        <div className="seccion__cuerpo">{children}</div>
+       </div>
+     </section>
+   )
+diff --git a/frontend/src/components/Sede.jsx b/frontend/src/components/Sede.jsx
+index 6ed8c9b..4a60d8c 100644
+--- a/frontend/src/components/Sede.jsx
++++ b/frontend/src/components/Sede.jsx
+@@ -11,7 +11,7 @@ export default function Sede() {
+   const hayMapa = !esPendiente(sede.busquedaMapa)
+ 
+   return (
+-    <Seccion id="sede" etiqueta="Lugar" titulo="Sede y cómo llegar">
++    <Seccion id="sede" index="06" etiqueta="Sede" titulo="Sede y" acento="cómo llegar">
+       <div className="sede">
+         <div className="sede__datos">
+           <h3 className="sede__nombre">
+diff --git a/frontend/src/data/sede.js b/frontend/src/data/sede.js
+index 5b46b60..5bc9bc0 100644
+--- a/frontend/src/data/sede.js
++++ b/frontend/src/data/sede.js
+@@ -27,7 +27,9 @@ export const sede = {
+   ciudad: 'Barranquilla, Colombia',
+   horario: ['8:00 a. m. a 12:00 m.', '2:00 p. m. a 5:00 p. m.'],
+   aforo: 200,
+-  busquedaMapa: 'Universidad Simón Bolívar Sede 3, Carrera 59 # 58-135, Barranquilla, Colombia',
++  // Se busca por el nombre del lugar: con la dirección, Google marcaba el Teatro
++  // José Consuegra Higgins (Calle 58 # 54-59) en vez de la sede.
++  busquedaMapa: 'Universidad Simón Bolívar Sede 3, Barranquilla',
+   indicaciones: [
+     { titulo: 'Para llegar al auditorio', texto: 'Al pasar la entrada sigue derecho, gira a la derecha y continúa hasta el ascensor. El auditorio está en el tercer piso.' },
+     { titulo: 'Accesibilidad', texto: 'Hay rampas y ascensor hasta el tercer piso.' },
+diff --git a/frontend/src/styles/secciones.css b/frontend/src/styles/secciones.css
+index 4945457..ae1341b 100644
+--- a/frontend/src/styles/secciones.css
++++ b/frontend/src/styles/secciones.css
+@@ -2,47 +2,24 @@
+    Secciones de contenido (HU-06 a HU-10)
+ 
+    Fechas clave · Reglas · Conferencistas · Sede · Avales.
+-   Van debajo del hero, con el mismo marco (--frame, --radius, --line) y la
+-   misma tipografía. Usan las variables de tokens.css; no definen colores
+-   propios salvo transparencias de --blue y --gold.
++   Usan la misma estructura que las secciones de Adam (.sec y SectionHead,
++   estilos en sections.css); este archivo solo pinta el contenido de cada una.
++   Variables de tokens.css; sin colores propios salvo transparencias.
+ 
+    Lo que dice «PENDIENTE» en src/data/ se pinta con .pendiente para que se
+    vea que falta el dato. No se publica una sección con PENDIENTE visible.
+    ────────────────────────────────────────────── */
+ .seccion {
+-  margin: 0 var(--frame) var(--frame-b);
+-  padding: clamp(3rem, 8vw, 6rem) var(--pad-r) clamp(3rem, 8vw, 6rem) var(--pad-l);
+-  border: 1px solid var(--line);
+-  border-radius: var(--radius);
+-  background: linear-gradient(180deg, var(--navy-925), var(--navy-950));
+   scroll-margin-top: var(--nav-h);
+ }
+ 
+-.seccion__inner {
+-  max-width: 1100px;
+-  margin-inline: auto;
++/* El encabezado lo pone SectionHead (sections.css de Adam); aquí solo el cuerpo. */
++.seccion__cuerpo {
+   font-size: 1rem;
+   line-height: 1.6;
+   color: var(--ink-2);
+ }
+ 
+-.seccion__kicker {
+-  margin: 0 0 0.75rem;
+-  font: 500 var(--fs-label) / 1 var(--font-mono);
+-  letter-spacing: 0.24em;
+-  text-transform: uppercase;
+-  color: var(--cyan);
+-}
+-
+-.seccion__title {
+-  margin: 0 0 2rem;
+-  font-family: var(--font-display);
+-  font-weight: 600;
+-  font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2.5rem);
+-  line-height: 1.15;
+-  color: var(--ink);
+-}
+-
+ .seccion h3 {
+   margin: 0 0 0.75rem;
+   font-family: var(--font-sans);
+-- 
+2.43.0
+
