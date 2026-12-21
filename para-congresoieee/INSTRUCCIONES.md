@@ -16,16 +16,16 @@ Desde la raíz del repo CongresoIEEE:
 ```bash
 git checkout feat/hero-responsive
 git pull
-git checkout -b luis/sprint1-contenido
-git am para-congresoieee/luis-sprint1-contenido.patch   # ruta donde guardes el .patch
-git push -u origin luis/sprint1-contenido
+git checkout -b feat/secciones-contenido
+git am para-congresoieee/secciones-contenido.patch   # ruta donde guardes el .patch
+git push -u origin feat/secciones-contenido
 ```
 
 Luego abrir el pull request hacia `feat/hero-responsive` (o la rama que diga Laura).
 
 ## Opción B · Copiando archivos
 
-1. `git checkout -b luis/sprint1-contenido`
+1. `git checkout -b feat/secciones-contenido`
 2. Copiar la carpeta `frontend/` de aquí encima de `frontend/` del repo
    (trae los archivos nuevos y `App.jsx`, `main.jsx` y `README.md` ya editados).
 3. `cd frontend && npm run build`

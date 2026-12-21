@@ -29,7 +29,7 @@
 .seccion__kicker {
   margin: 0 0 0.75rem;
   font: 500 var(--fs-label) / 1 var(--font-mono);
-  letter-spacing: 0.18em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
   color: var(--cyan);
 }
@@ -307,6 +307,10 @@
   list-style: none;
 }
 
+.avales__link {
+  display: inline-flex;
+}
+
 .avales__logo {
   width: auto;
   height: 64px;
@@ -332,4 +336,25 @@
 .avales__link:focus-visible .avales__nombre {
   border-color: var(--cyan);
   color: var(--cyan-200);
+}
+
+/* Igual que los CTA del hero: en pantallas angostas el texto del botón puede
+   bajar de línea y la flecha se oculta, para que nada se salga del marco. */
+.seccion .btn {
+  max-width: 100%;
+}
+
+@media (max-width: 35em) {
+  .seccion .btn {
+    white-space: normal;
+    letter-spacing: 0.06em;
+  }
+
+  .seccion .btn__label {
+    padding-block: 10px;
+  }
+
+  .seccion .btn__icon {
+    display: none;
+  }
 }

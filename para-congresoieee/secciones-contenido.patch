@@ -1,4 +1,4 @@
-From bcd4a3710f9d1fee30b0e1b06984274a29353366 Mon Sep 17 00:00:00 2001
+From 38bd6c874ea2cae6c1dd1b04dd332d806602c642 Mon Sep 17 00:00:00 2001
 From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 17:06:00 +0000
 Subject: [PATCH] feat(contenido): secciones HU-06 a HU-10 (sede,
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
  frontend/src/components/Pendiente.jsx      |  13 +
  frontend/src/components/Reglas.jsx         |  46 +++
  frontend/src/components/Seccion.jsx        |  15 +
- frontend/src/components/Sede.jsx           |  87 ++++++
+ frontend/src/components/Sede.jsx           |  87 +++++
  frontend/src/data/avales.js                |  50 +++
  frontend/src/data/conferencistas.js        |  38 +++
  frontend/src/data/fechas.js                | 110 +++++++
@@ -32,8 +32,8 @@ Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
  frontend/src/data/reglas.js                |  42 +++
  frontend/src/data/sede.js                  |  37 +++
  frontend/src/main.jsx                      |   1 +
- frontend/src/styles/secciones.css          | 335 +++++++++++++++++++++
- 18 files changed, 1010 insertions(+), 2 deletions(-)
+ frontend/src/styles/secciones.css          | 360 +++++++++++++++++++++
+ 18 files changed, 1035 insertions(+), 2 deletions(-)
  create mode 100644 frontend/pruebas/datos-sprint1.test.js
  create mode 100644 frontend/src/components/Avales.jsx
  create mode 100644 frontend/src/components/Conferencistas.jsx
@@ -858,10 +858,10 @@ index dd39e9e..a5eb583 100644
  createRoot(document.getElementById('root')).render(
 diff --git a/frontend/src/styles/secciones.css b/frontend/src/styles/secciones.css
 new file mode 100644
-index 0000000..a1debee
+index 0000000..4b89362
 --- /dev/null
 +++ b/frontend/src/styles/secciones.css
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,360 @@
 +/* ──────────────────────────────────────────────
 +   Secciones de contenido (HU-06 a HU-10)
 +
@@ -893,7 +893,7 @@ index 0000000..a1debee
 +.seccion__kicker {
 +  margin: 0 0 0.75rem;
 +  font: 500 var(--fs-label) / 1 var(--font-mono);
-+  letter-spacing: 0.18em;
++  letter-spacing: 0.24em;
 +  text-transform: uppercase;
 +  color: var(--cyan);
 +}
@@ -1171,6 +1171,10 @@ index 0000000..a1debee
 +  list-style: none;
 +}
 +
++.avales__link {
++  display: inline-flex;
++}
++
 +.avales__logo {
 +  width: auto;
 +  height: 64px;
@@ -1196,6 +1200,27 @@ index 0000000..a1debee
 +.avales__link:focus-visible .avales__nombre {
 +  border-color: var(--cyan);
 +  color: var(--cyan-200);
++}
++
++/* Igual que los CTA del hero: en pantallas angostas el texto del botón puede
++   bajar de línea y la flecha se oculta, para que nada se salga del marco. */
++.seccion .btn {
++  max-width: 100%;
++}
++
++@media (max-width: 35em) {
++  .seccion .btn {
++    white-space: normal;
++    letter-spacing: 0.06em;
++  }
++
++  .seccion .btn__label {
++    padding-block: 10px;
++  }
++
++  .seccion .btn__icon {
++    display: none;
++  }
 +}
 -- 
 2.43.0
