@@ -16,6 +16,8 @@ export default function Sede() {
           <h3><Valor texto={sede.nombre} /></h3>
           <p>
             <Valor texto={sede.direccion} />, <Valor texto={sede.ciudad} />
+            <br />
+            <Valor texto={sede.direccionCalle} />
           </p>
           {(sede.horario.length > 0 || sede.aforo != null) && (
             <dl className={s.ficha}>

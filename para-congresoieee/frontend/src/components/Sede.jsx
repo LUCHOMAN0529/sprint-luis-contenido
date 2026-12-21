@@ -19,6 +19,8 @@ export default function Sede() {
           </h3>
           <p className="sede__direccion">
             <Pendiente texto={sede.direccion} />, <Pendiente texto={sede.ciudad} />
+            <br />
+            <Pendiente texto={sede.direccionCalle} />
           </p>
           {(sede.horario.length > 0 || sede.aforo != null) && (
             <dl className="sede__ficha">
