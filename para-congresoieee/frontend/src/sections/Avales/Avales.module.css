@@ -1,0 +1,9 @@
+.grupo { margin-bottom: 2.5rem; }
+.logos { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 1rem; }
+.logo { height: 64px; width: auto; max-width: 180px; object-fit: contain; }
+.nombre {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0.6rem 1rem;
+  border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink);
+  background: rgba(3, 12, 28, 0.55); transition: border-color 0.2s, color 0.2s;
+}
+.logos a:hover .nombre, .logos a:focus-visible .nombre { border-color: var(--cyan); color: var(--cyan-200); }

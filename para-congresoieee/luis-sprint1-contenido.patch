@@ -1,0 +1,954 @@
+From 644b8e99768f137fdf02ddca8e35ea1f27f596d0 Mon Sep 17 00:00:00 2001
+From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 16:56:00 +0000
+Subject: [PATCH] feat(contenido): secciones HU-06 a HU-10 (sede,
+ conferencistas, avales, fechas, reglas)
+
+- Secciones en src/sections/ con CSS Modules y tema oscuro del sitio
+- Datos en src/data/; lo que falta se marca PENDIENTE y se ve resaltado
+- Fechas clave toma el congreso de congreso.js (misma fecha que la cuenta regresiva)
+- App.jsx: solo se agregan los imports y las 5 etiquetas despues de <Hero />
+- pruebas/: 10 pruebas (npx -y -p vitest vitest run pruebas), sin cambiar package.json
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
+---
+ frontend/pruebas/datos-sprint1.test.js        |  72 ++++++++++++
+ frontend/src/App.jsx                          |  10 ++
+ frontend/src/data/avales.js                   |  50 ++++++++
+ frontend/src/data/conferencistas.js           |  38 ++++++
+ frontend/src/data/fechas.js                   | 110 ++++++++++++++++++
+ frontend/src/data/pendiente.js                |   8 ++
+ frontend/src/data/reglas.js                   |  42 +++++++
+ frontend/src/data/sede.js                     |  30 +++++
+ frontend/src/sections/Avales/Avales.jsx       |  44 +++++++
+ .../src/sections/Avales/Avales.module.css     |   9 ++
+ .../Conferencistas/Conferencistas.jsx         |  67 +++++++++++
+ .../Conferencistas/Conferencistas.module.css  |  15 +++
+ .../src/sections/FechasClave/FechasClave.jsx  |  30 +++++
+ .../FechasClave/FechasClave.module.css        |  21 ++++
+ frontend/src/sections/Pendiente.jsx           |  13 +++
+ frontend/src/sections/Reglas/Reglas.jsx       |  42 +++++++
+ .../src/sections/Reglas/Reglas.module.css     |   5 +
+ frontend/src/sections/Sede/Sede.jsx           |  86 ++++++++++++++
+ frontend/src/sections/Sede/Sede.module.css    |  15 +++
+ frontend/src/sections/secciones.css           |  57 +++++++++
+ 20 files changed, 764 insertions(+)
+ create mode 100644 frontend/pruebas/datos-sprint1.test.js
+ create mode 100644 frontend/src/data/avales.js
+ create mode 100644 frontend/src/data/conferencistas.js
+ create mode 100644 frontend/src/data/fechas.js
+ create mode 100644 frontend/src/data/pendiente.js
+ create mode 100644 frontend/src/data/reglas.js
+ create mode 100644 frontend/src/data/sede.js
+ create mode 100644 frontend/src/sections/Avales/Avales.jsx
+ create mode 100644 frontend/src/sections/Avales/Avales.module.css
+ create mode 100644 frontend/src/sections/Conferencistas/Conferencistas.jsx
+ create mode 100644 frontend/src/sections/Conferencistas/Conferencistas.module.css
+ create mode 100644 frontend/src/sections/FechasClave/FechasClave.jsx
+ create mode 100644 frontend/src/sections/FechasClave/FechasClave.module.css
+ create mode 100644 frontend/src/sections/Pendiente.jsx
+ create mode 100644 frontend/src/sections/Reglas/Reglas.jsx
+ create mode 100644 frontend/src/sections/Reglas/Reglas.module.css
+ create mode 100644 frontend/src/sections/Sede/Sede.jsx
+ create mode 100644 frontend/src/sections/Sede/Sede.module.css
+ create mode 100644 frontend/src/sections/secciones.css
+
+diff --git a/frontend/pruebas/datos-sprint1.test.js b/frontend/pruebas/datos-sprint1.test.js
+new file mode 100644
+index 0000000..96726c6
+--- /dev/null
++++ b/frontend/pruebas/datos-sprint1.test.js
+@@ -0,0 +1,72 @@
++// Pruebas de HU-09 y utilidades de las secciones de contenido.
++// Ejecutar (sin instalar nada en package.json): npx -y -p vitest vitest run pruebas
++import { describe, expect, it } from 'vitest'
++import { congreso } from '../src/data/congreso.js'
++import {
++  calcularEstados,
++  fechasClave,
++  formatearFecha,
++  formatearRango,
++  INAUGURACION,
++} from '../src/data/fechas.js'
++import { contarPalabras } from '../src/data/conferencistas.js'
++import { esPendiente } from '../src/data/pendiente.js'
++
++const lista = [
++  { id: 'a', titulo: 'A', fecha: '2027-01-10' },
++  { id: 'b', titulo: 'B', fecha: '2027-03-01' },
++  { id: 'c', titulo: 'C', fecha: '2027-05-01' },
++  { id: 'd', titulo: 'D', fecha: 'PENDIENTE' },
++  { id: 'e', titulo: 'Evento', fecha: '2027-08-26', fechaFin: '2027-08-28' },
++]
++
++describe('calcularEstados', () => {
++  it('marca vencidas, la próxima y las futuras', () => {
++    expect(calcularEstados(lista, '2027-02-01')).toEqual({ a: 'vencida', b: 'proxima', c: 'futura', d: 'pendiente', e: 'futura' })
++  })
++  it('una fecha sigue abierta durante su propio día', () => {
++    expect(calcularEstados(lista, '2027-03-01').b).toBe('proxima')
++    expect(calcularEstados(lista, '2027-03-02').b).toBe('vencida')
++  })
++  it('un rango queda abierto hasta su último día', () => {
++    expect(calcularEstados(lista, '2027-08-27').e).toBe('proxima')
++    expect(calcularEstados(lista, '2027-08-29').e).toBe('vencida')
++  })
++})
++
++describe('formato de fechas', () => {
++  it('formatea en español', () => {
++    expect(formatearFecha('2027-08-26')).toBe('26 de agosto de 2027')
++  })
++  it('junta un rango del mismo mes', () => {
++    expect(formatearRango('2027-08-26', '2027-08-28')).toBe('26 al 28 de agosto de 2027')
++    expect(formatearRango('2027-06-30', '2027-07-02')).toBe('30 de junio de 2027 al 2 de julio de 2027')
++    expect(formatearRango('2027-05-01')).toBe('1 de mayo de 2027')
++  })
++  it('muestra Por definir si falta la fecha', () => {
++    expect(formatearFecha('PENDIENTE')).toBe('Por definir')
++  })
++})
++
++describe('una sola fuente de fechas', () => {
++  it('el congreso en Fechas clave coincide con congreso.js (cuenta regresiva)', () => {
++    const ev = fechasClave.find((f) => f.id === 'evento')
++    expect(ev.fecha).toBe(congreso.fechaISO.slice(0, 10))
++    expect(INAUGURACION).toBe(congreso.fechaISO)
++  })
++  it('el último día sale de cifras.dias', () => {
++    const ev = fechasClave.find((f) => f.id === 'evento')
++    const dias = (Date.parse(ev.fechaFin ?? ev.fecha) - Date.parse(ev.fecha)) / 86400000 + 1
++    expect(dias).toBe(congreso.cifras.dias)
++  })
++})
++
++describe('utilidades', () => {
++  it('detecta datos pendientes', () => {
++    expect(esPendiente('PENDIENTE: nombre')).toBe(true)
++    expect(esPendiente('Universidad X')).toBe(false)
++  })
++  it('cuenta palabras de la biografía', () => {
++    expect(contarPalabras('  uno dos  tres ')).toBe(3)
++  })
++})
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index e909988..085db23 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -1,5 +1,10 @@
+ import Navbar from './components/Navbar.jsx'
+ import Hero from './components/Hero.jsx'
++import FechasClave from './sections/FechasClave/FechasClave.jsx'
++import Reglas from './sections/Reglas/Reglas.jsx'
++import Conferencistas from './sections/Conferencistas/Conferencistas.jsx'
++import Sede from './sections/Sede/Sede.jsx'
++import Avales from './sections/Avales/Avales.jsx'
+ 
+ export default function App() {
+   return (
+@@ -10,6 +15,11 @@ export default function App() {
+       <Navbar />
+       <main id="contenido" tabIndex={-1}>
+         <Hero />
++        <FechasClave />
++        <Reglas />
++        <Conferencistas />
++        <Sede />
++        <Avales />
+       </main>
+     </>
+   )
+diff --git a/frontend/src/data/avales.js b/frontend/src/data/avales.js
+new file mode 100644
+index 0000000..8ab3804
+--- /dev/null
++++ b/frontend/src/data/avales.js
+@@ -0,0 +1,50 @@
++// HU-08 Avales y aliados.
++// Fuente: Paquete Webmasters, datos-del-congreso.md y guia-de-marca.md.
++// Los logos de la Rama, la Universidad y las Sociedades están en el archivo de la
++// Rama (no vienen en el paquete) y falta confirmar el permiso de uso de cada uno
++// (Presidencia de la Rama). Logos en SVG o WebP, menos de 100 KB, en src/assets/avales/.
++// Regla de marca: van en esta franja aparte, nunca pegados al logo del congreso.
++
++/** @typedef {'aval' | 'organizador' | 'patrocinador' | 'aliado'} TipoAval */
++
++/**
++ * @typedef {Object} Aval
++ * @property {string} id
++ * @property {string} nombre
++ * @property {TipoAval} tipo
++ * @property {string} url
++ * @property {string} [logo] Ruta del logo importado o URL. Sin logo se muestra el nombre.
++ */
++
++/** @type {Record<TipoAval, string>} */
++export const TITULOS_TIPO = {
++  organizador: 'Organiza',
++  aval: 'Capítulos participantes',
++  patrocinador: 'Patrocinan',
++  aliado: 'Aliados',
++}
++
++/** Orden en que se muestran los grupos. @type {TipoAval[]} */
++export const ORDEN_TIPOS = ['organizador', 'aval', 'patrocinador', 'aliado']
++
++/** @type {Aval[]} */
++export const avales = [
++  { id: 'rama', nombre: 'Rama Estudiantil IEEE Universidad Simón Bolívar', tipo: 'organizador', url: 'PENDIENTE' },
++  { id: 'unisimon', nombre: 'Universidad Simón Bolívar', tipo: 'organizador', url: 'https://www.unisimon.edu.co' },
++  { id: 'embs', nombre: 'IEEE Engineering in Medicine and Biology Society (EMBS)', tipo: 'aval', url: 'https://www.embs.org' },
++  { id: 'cis', nombre: 'IEEE Computational Intelligence Society (CIS)', tipo: 'aval', url: 'https://cis.ieee.org' },
++  { id: 'ras', nombre: 'IEEE Robotics and Automation Society (RAS)', tipo: 'aval', url: 'https://www.ieee-ras.org' },
++  { id: 'eds', nombre: 'IEEE Electron Devices Society (EDS)', tipo: 'aval', url: 'https://eds.ieee.org' },
++  { id: 'npss', nombre: 'IEEE Nuclear and Plasma Sciences Society (NPSS)', tipo: 'aval', url: 'https://ieee-npss.org' },
++  { id: 'computer', nombre: 'IEEE Computer Society', tipo: 'aval', url: 'https://www.computer.org' },
++  { id: 'ssit', nombre: 'IEEE Society on Social Implications of Technology (SSIT)', tipo: 'aval', url: 'https://technologyandsociety.org' },
++  { id: 'wie', nombre: 'IEEE Women in Engineering (WIE)', tipo: 'aval', url: 'https://wie.ieee.org' },
++  // Patrocinadores: aún no hay. Agregar con tipo 'patrocinador' cuando se confirmen.
++]
++
++/** @param {Aval[]} lista */
++export function agruparPorTipo(lista) {
++  return ORDEN_TIPOS.map((tipo) => ({ tipo, items: lista.filter((a) => a.tipo === tipo) })).filter(
++    (g) => g.items.length > 0,
++  )
++}
+diff --git a/frontend/src/data/conferencistas.js b/frontend/src/data/conferencistas.js
+new file mode 100644
+index 0000000..e533411
+--- /dev/null
++++ b/frontend/src/data/conferencistas.js
+@@ -0,0 +1,38 @@
++// HU-07 Conferencistas invitados. Para agregar uno, añade un objeto a la lista;
++// no hay que tocar el componente. Foto: archivo en src/assets/conferencistas/
++// importado arriba, o una URL. Sin foto se muestra una silueta.
++//
++// Estado (Paquete Webmasters): cada capítulo solicita un ponente DLP en
++// diciembre de 2026; aún no hay ninguno confirmado.
++
++/**
++ * @typedef {Object} Conferencista
++ * @property {string} id
++ * @property {string} nombre
++ * @property {string} cargo
++ * @property {string} institucion
++ * @property {string} pais
++ * @property {string} tema
++ * @property {string} biografia Máximo 80 palabras.
++ * @property {string} [foto]
++ */
++
++/** @type {Conferencista[]} */
++export const conferencistas = [
++  {
++    id: 'ejemplo-1',
++    nombre: 'PENDIENTE: ponente por confirmar',
++    cargo: 'PENDIENTE: cargo',
++    institucion: 'PENDIENTE: institución',
++    pais: 'PENDIENTE',
++    tema: 'PENDIENTE: título de la conferencia',
++    biografia: 'PENDIENTE: biografía corta, máximo 80 palabras.',
++  },
++]
++
++export const MAX_PALABRAS_BIO = 80
++
++/** @param {string} texto */
++export function contarPalabras(texto) {
++  return texto.trim().split(/\s+/).filter(Boolean).length
++}
+diff --git a/frontend/src/data/fechas.js b/frontend/src/data/fechas.js
+new file mode 100644
+index 0000000..b454ba1
+--- /dev/null
++++ b/frontend/src/data/fechas.js
+@@ -0,0 +1,110 @@
++// HU-09 Fechas clave de la convocatoria.
++// Fuente: Paquete Webmasters, 04_Contenido/datos-del-congreso.md.
++// Las fechas del congreso NO se escriben aquí: se toman de congreso.js
++// (la misma que usa la cuenta regresiva del hero), para no tener dos fechas distintas.
++import { congreso } from './congreso.js'
++
++/**
++ * @typedef {Object} FechaClave
++ * @property {string} id
++ * @property {string} titulo
++ * @property {string} fecha     'AAAA-MM-DD' (hora de Colombia) o 'PENDIENTE'
++ * @property {string} [fechaFin] Para un rango, por ejemplo los días del congreso.
++ */
++
++const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/
++
++/** '2027-08-26' + 2 → '2027-08-28' */
++function sumarDias(iso, dias) {
++  const [a, m, d] = iso.split('-').map(Number)
++  return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10)
++}
++
++export const INICIO_EVENTO = congreso.fechaISO.slice(0, 10)
++export const FIN_EVENTO =
++  congreso.cifras?.dias > 1 ? sumarDias(INICIO_EVENTO, congreso.cifras.dias - 1) : undefined
++
++/** Inauguración (para quien la necesite; la cuenta regresiva ya usa congreso.fechaISO). */
++export const INAUGURACION = congreso.fechaISO
++
++/** @type {FechaClave[]} */
++export const fechasClave = [
++  { id: 'apertura', titulo: 'Apertura de la convocatoria (propuesta: febrero de 2027)', fecha: 'PENDIENTE' },
++  { id: 'inicio-revision', titulo: 'Empieza la revisión y la notificación continua', fecha: '2027-03-14' },
++  { id: 'prioridad', titulo: 'Fecha de prioridad: los trabajos entregados antes se revisan primero', fecha: '2027-03-28' },
++  { id: 'cierre-preventa', titulo: 'Cierra la preventa de inscripciones', fecha: '2027-04-30' },
++  { id: 'cierre-envios', titulo: 'Último día para postular trabajos (11:59 p. m., hora de Colombia)', fecha: '2027-05-01' },
++  { id: 'notificacion', titulo: 'Última notificación', fecha: '2027-05-08' },
++  { id: 'evento', titulo: 'Congreso', fecha: INICIO_EVENTO, fechaFin: FIN_EVENTO },
++]
++
++/** @typedef {'vencida' | 'proxima' | 'futura' | 'pendiente'} EstadoFecha */
++
++/** Convierte 'AAAA-MM-DD' en un número comparable (AAAAMMDD). */
++function aNumero(iso) {
++  return Number(iso.replaceAll('-', ''))
++}
++
++/** Fecha de hoy en Colombia como 'AAAA-MM-DD'. */
++export function hoyEnColombia(ahora = new Date()) {
++  return ahora.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
++}
++
++/**
++ * Estado de cada fecha respecto a hoy: las pasadas quedan "vencida", la
++ * primera que no ha pasado es "proxima" y las demás "futura".
++ * Una fecha cuenta como vencida a partir del día siguiente.
++ * @param {FechaClave[]} lista
++ * @param {string} hoy 'AAAA-MM-DD'
++ * @returns {Record<string, EstadoFecha>}
++ */
++export function calcularEstados(lista, hoy) {
++  const estados = {}
++  const hoyN = aNumero(hoy)
++  let proximaAsignada = false
++  const ordenadas = [...lista].sort((a, b) => {
++    const va = ES_FECHA.test(a.fecha) ? aNumero(a.fecha) : Infinity
++    const vb = ES_FECHA.test(b.fecha) ? aNumero(b.fecha) : Infinity
++    return va - vb
++  })
++  for (const f of ordenadas) {
++    if (!ES_FECHA.test(f.fecha)) {
++      estados[f.id] = 'pendiente'
++      continue
++    }
++    const fin = f.fechaFin && ES_FECHA.test(f.fechaFin) ? f.fechaFin : f.fecha
++    if (aNumero(fin) < hoyN) {
++      estados[f.id] = 'vencida'
++    } else if (!proximaAsignada) {
++      estados[f.id] = 'proxima'
++      proximaAsignada = true
++    } else {
++      estados[f.id] = 'futura'
++    }
++  }
++  return estados
++}
++
++/** '2027-08-26' → '26 de agosto de 2027'. */
++export function formatearFecha(iso, idioma = 'es-CO') {
++  if (!ES_FECHA.test(iso)) return 'Por definir'
++  const [a, m, d] = iso.split('-').map(Number)
++  return new Date(Date.UTC(a, m - 1, d)).toLocaleDateString(idioma, {
++    day: 'numeric',
++    month: 'long',
++    year: 'numeric',
++    timeZone: 'UTC',
++  })
++}
++
++/**
++ * Rango legible: '2027-08-26' a '2027-08-28' → '26 al 28 de agosto de 2027'.
++ * Si cambian el mes o el año se escribe completo cada extremo.
++ */
++export function formatearRango(inicio, fin, idioma = 'es-CO') {
++  if (!fin || fin === inicio || !ES_FECHA.test(inicio) || !ES_FECHA.test(fin)) return formatearFecha(inicio, idioma)
++  const [ai, mi, di] = inicio.split('-').map(Number)
++  const [af, mf] = fin.split('-').map(Number)
++  if (ai === af && mi === mf) return `${di} al ${formatearFecha(fin, idioma)}`
++  return `${formatearFecha(inicio, idioma)} al ${formatearFecha(fin, idioma)}`
++}
+diff --git a/frontend/src/data/pendiente.js b/frontend/src/data/pendiente.js
+new file mode 100644
+index 0000000..41d589c
+--- /dev/null
++++ b/frontend/src/data/pendiente.js
+@@ -0,0 +1,8 @@
++// Marca para datos que aún no han llegado. No inventar datos del congreso:
++// cualquier texto que empiece por "PENDIENTE" se muestra como aviso en pantalla.
++export const PENDIENTE = 'PENDIENTE'
++
++/** @param {string | undefined | null} valor */
++export function esPendiente(valor) {
++  return !valor || valor.trim().toUpperCase().startsWith(PENDIENTE)
++}
+diff --git a/frontend/src/data/reglas.js b/frontend/src/data/reglas.js
+new file mode 100644
+index 0000000..f24019e
+--- /dev/null
++++ b/frontend/src/data/reglas.js
+@@ -0,0 +1,42 @@
++// HU-10 Reglas de participación.
++// Fuente: Paquete Webmasters, datos-del-congreso.md. El texto final de la
++// convocatoria lo aprueba el Comité científico; lo que falta sigue PENDIENTE.
++
++/** @typedef {{ titulo: string, puntos: string[] }} BloqueRegla */
++
++/** @type {BloqueRegla[]} */
++export const reglas = [
++  {
++    titulo: 'Quién puede postular',
++    puntos: [
++      'Para postular un trabajo o póster hay que haber pagado la inscripción completa (preventa o tarifa tardía).',
++      'Si el trabajo es rechazado, la inscripción sigue vigente y no hay reembolso por el rechazo.',
++    ],
++  },
++  {
++    titulo: 'Tipos de trabajo y formato',
++    puntos: [
++      'Trabajos y pósteres.',
++      'Resumen extendido de 2 a 4 páginas.',
++      'Las memorias se publican con ISBN y DOI de la Editorial de la Universidad Simón Bolívar.',
++      'PENDIENTE: idioma de los trabajos y número máximo de autores (Comité científico).',
++    ],
++  },
++  {
++    titulo: 'Revisión',
++    puntos: [
++      'Los trabajos se revisan en orden de llegada; los que llegan antes del 28 de marzo de 2027 tienen prioridad.',
++      'Cada trabajo lo evalúan al menos 2 profesores, en doble ciego, y responden en menos de una semana.',
++    ],
++  },
++  {
++    titulo: 'Reconocimientos',
++    puntos: ['Best Pitch y Best Student Poster.'],
++  },
++]
++
++/** Ancla de la sección de plantilla y guía para autores (HU-11, Andrés). */
++export const ENLACE_GUIA_AUTORES = '#guia-autores'
++
++/** PDF descargable: poner el archivo en frontend/public/ y escribir su ruta, por ejemplo '/reglas-participacion.pdf'. */
++export const PDF_REGLAS = 'PENDIENTE'
+diff --git a/frontend/src/data/sede.js b/frontend/src/data/sede.js
+new file mode 100644
+index 0000000..c34ea5e
+--- /dev/null
++++ b/frontend/src/data/sede.js
+@@ -0,0 +1,30 @@
++// HU-06 Sede y cómo llegar.
++// Datos del equipo (21 dic 2026): Auditorio Jorge Artel, aforo 200,
++// jornada de 8:00 a. m. a 12:00 m. y de 2:00 p. m. a 5:00 p. m.
++// La dirección exacta y lo de cómo llegar siguen PENDIENTE (Logística).
++
++/**
++ * @typedef {Object} Sede
++ * @property {string} nombre
++ * @property {string} direccion
++ * @property {string} ciudad
++ * @property {string[]} horario  Jornadas, por ejemplo '8:00 a. m. a 12:00 m.'
++ * @property {number | null} aforo Aforo máximo permitido (personas)
++ * @property {string} busquedaMapa Texto que se busca en Google Maps y Waze: "sede, dirección, ciudad"
++ * @property {{ titulo: string, texto: string }[]} indicaciones
++ */
++
++/** @type {Sede} */
++export const sede = {
++  nombre: 'Auditorio Jorge Artel',
++  direccion: 'PENDIENTE: dirección exacta del auditorio',
++  ciudad: 'Barranquilla, Colombia',
++  horario: ['8:00 a. m. a 12:00 m.', '2:00 p. m. a 5:00 p. m.'],
++  aforo: 200,
++  busquedaMapa: 'PENDIENTE',
++  indicaciones: [
++    { titulo: 'Transporte público', texto: 'PENDIENTE: rutas o estaciones cercanas' },
++    { titulo: 'Parqueadero', texto: 'PENDIENTE: dónde parquear y costo' },
++    { titulo: 'Accesibilidad', texto: 'PENDIENTE: accesos para personas con movilidad reducida' },
++  ],
++}
+diff --git a/frontend/src/sections/Avales/Avales.jsx b/frontend/src/sections/Avales/Avales.jsx
+new file mode 100644
+index 0000000..ea5f456
+--- /dev/null
++++ b/frontend/src/sections/Avales/Avales.jsx
+@@ -0,0 +1,44 @@
++import { avales, agruparPorTipo, TITULOS_TIPO } from '../../data/avales.js'
++import { esPendiente } from '../../data/pendiente.js'
++import { Valor } from '../Pendiente.jsx'
++import '../secciones.css'
++import s from './Avales.module.css'
++
++export default function Avales() {
++  const grupos = agruparPorTipo(avales)
++  return (
++    <section id="avales" className="seccion-contenido" aria-labelledby="avales-titulo">
++      <div className="seccion-contenido__interior">
++        <p className="seccion-contenido__etiqueta">Respaldo</p>
++        <h2 id="avales-titulo">Avales y aliados</h2>
++        {grupos.map((g) => (
++          <div key={g.tipo} className={s.grupo}>
++            <h3>{TITULOS_TIPO[g.tipo]}</h3>
++            <ul className={s.logos}>
++              {g.items.map((a) => {
++                const contenido = a.logo ? (
++                  <img src={a.logo} alt={a.nombre} className={s.logo} loading="lazy" />
++                ) : (
++                  <span className={s.nombre}>
++                    <Valor texto={a.nombre} />
++                  </span>
++                )
++                return (
++                  <li key={a.id}>
++                    {esPendiente(a.url) ? (
++                      contenido
++                    ) : (
++                      <a href={a.url} target="_blank" rel="noopener noreferrer" aria-label={`${a.nombre} (abre en otra pestaña)`}>
++                        {contenido}
++                      </a>
++                    )}
++                  </li>
++                )
++              })}
++            </ul>
++          </div>
++        ))}
++      </div>
++    </section>
++  )
++}
+diff --git a/frontend/src/sections/Avales/Avales.module.css b/frontend/src/sections/Avales/Avales.module.css
+new file mode 100644
+index 0000000..e7e644f
+--- /dev/null
++++ b/frontend/src/sections/Avales/Avales.module.css
+@@ -0,0 +1,9 @@
++.grupo { margin-bottom: 2.5rem; }
++.logos { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 1rem; }
++.logo { height: 64px; width: auto; max-width: 180px; object-fit: contain; }
++.nombre {
++  display: inline-flex; align-items: center; min-height: 44px; padding: 0.6rem 1rem;
++  border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink);
++  background: rgba(3, 12, 28, 0.55); transition: border-color 0.2s, color 0.2s;
++}
++.logos a:hover .nombre, .logos a:focus-visible .nombre { border-color: var(--cyan); color: var(--cyan-200); }
+diff --git a/frontend/src/sections/Conferencistas/Conferencistas.jsx b/frontend/src/sections/Conferencistas/Conferencistas.jsx
+new file mode 100644
+index 0000000..eb49b61
+--- /dev/null
++++ b/frontend/src/sections/Conferencistas/Conferencistas.jsx
+@@ -0,0 +1,67 @@
++import { useState } from 'react'
++import { conferencistas } from '../../data/conferencistas.js'
++import { Valor } from '../Pendiente.jsx'
++import '../secciones.css'
++import s from './Conferencistas.module.css'
++
++// Silueta genérica para quien no tenga foto (o si la foto no carga).
++const FOTO_GENERICA =
++  'data:image/svg+xml;utf8,' +
++  encodeURIComponent(
++    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#0b2346"/><circle cx="50" cy="38" r="18" fill="#3d5f8a"/><ellipse cx="50" cy="88" rx="32" ry="24" fill="#3d5f8a"/></svg>',
++  )
++
++function Tarjeta({ c }) {
++  const [abierta, setAbierta] = useState(false)
++  const idBio = `bio-${c.id}`
++  return (
++    <article className={s.tarjeta}>
++      <img
++        className={s.foto}
++        src={c.foto || FOTO_GENERICA}
++        alt={`Foto de ${c.nombre}`}
++        loading="lazy"
++        onError={(e) => {
++          e.currentTarget.src = FOTO_GENERICA
++        }}
++      />
++      <h3>
++        <Valor texto={c.nombre} />
++      </h3>
++      <p className={s.cargo}>
++        <Valor texto={c.cargo} />, <Valor texto={c.institucion} /> (<Valor texto={c.pais} />)
++      </p>
++      <p className={s.tema}>
++        <Valor texto={c.tema} />
++      </p>
++      <button
++        type="button"
++        className={s.botonBio}
++        aria-expanded={abierta}
++        aria-controls={idBio}
++        onClick={() => setAbierta((v) => !v)}
++      >
++        {abierta ? 'Ocultar biografía' : 'Ver biografía'}
++      </button>
++      <p id={idBio} className={s.bio} hidden={!abierta}>
++        <Valor texto={c.biografia} />
++      </p>
++    </article>
++  )
++}
++
++export default function Conferencistas() {
++  return (
++    <section id="conferencistas" className="seccion-contenido" aria-labelledby="conf-titulo">
++      <div className="seccion-contenido__interior">
++        <p className="seccion-contenido__etiqueta">Ponentes</p>
++        <h2 id="conf-titulo">Conferencistas invitados</h2>
++        <div className={s.rejilla}>
++          {conferencistas.map((c) => (
++            <Tarjeta key={c.id} c={c} />
++          ))}
++        </div>
++      </div>
++    </section>
++  )
++}
+diff --git a/frontend/src/sections/Conferencistas/Conferencistas.module.css b/frontend/src/sections/Conferencistas/Conferencistas.module.css
+new file mode 100644
+index 0000000..6f8b5c4
+--- /dev/null
++++ b/frontend/src/sections/Conferencistas/Conferencistas.module.css
+@@ -0,0 +1,15 @@
++.rejilla { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
++.tarjeta {
++  border: 1px solid var(--line-strong); border-radius: 12px; padding: 1.5rem 1.25rem; text-align: center;
++  background: linear-gradient(180deg, rgba(6, 139, 203, 0.1), rgba(6, 139, 203, 0.02));
++}
++.foto { width: 120px; height: 120px; margin: 0 auto 1rem; border-radius: 50%; object-fit: cover; border: 2px solid var(--line-strong); }
++.cargo { font-size: 0.9rem; margin: 0 0 0.5rem; }
++.tema { font-weight: 600; color: var(--ink); margin: 0 0 1rem; }
++.botonBio {
++  min-height: 44px; padding: 0 1rem; cursor: pointer; border-radius: 2px;
++  background: transparent; border: 1px solid var(--line-strong); color: var(--cyan-200);
++  font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase;
++}
++.botonBio:hover { border-color: var(--cyan); background: rgba(6, 139, 203, 0.1); }
++.bio { text-align: left; font-size: 0.9rem; margin: 1rem 0 0; }
+diff --git a/frontend/src/sections/FechasClave/FechasClave.jsx b/frontend/src/sections/FechasClave/FechasClave.jsx
+new file mode 100644
+index 0000000..980293e
+--- /dev/null
++++ b/frontend/src/sections/FechasClave/FechasClave.jsx
+@@ -0,0 +1,30 @@
++import { fechasClave, calcularEstados, formatearRango, hoyEnColombia } from '../../data/fechas.js'
++import '../secciones.css'
++import s from './FechasClave.module.css'
++
++const ETIQUETA = { vencida: 'Cerrada', proxima: 'Próxima', futura: '', pendiente: '' }
++
++/** @param {{ hoy?: string }} props  hoy: solo para pruebas, simula otra fecha ('AAAA-MM-DD'). */
++export default function FechasClave({ hoy = hoyEnColombia() }) {
++  const estados = calcularEstados(fechasClave, hoy)
++  return (
++    <section id="fechas" className="seccion-contenido" aria-labelledby="fechas-titulo">
++      <div className="seccion-contenido__interior">
++        <p className="seccion-contenido__etiqueta">Convocatoria</p>
++        <h2 id="fechas-titulo">Fechas clave</h2>
++        <ol className={s.linea}>
++          {fechasClave.map((f) => {
++            const estado = estados[f.id]
++            return (
++              <li key={f.id} className={`${s.item} ${s[estado]}`} aria-current={estado === 'proxima' ? 'step' : undefined}>
++                <span className={s.titulo}>{f.titulo}</span>
++                <span className={s.fecha}>{formatearRango(f.fecha, f.fechaFin)}</span>
++                {ETIQUETA[estado] && <span className={s.etiqueta}>{ETIQUETA[estado]}</span>}
++              </li>
++            )
++          })}
++        </ol>
++      </div>
++    </section>
++  )
++}
+diff --git a/frontend/src/sections/FechasClave/FechasClave.module.css b/frontend/src/sections/FechasClave/FechasClave.module.css
+new file mode 100644
+index 0000000..9fe8fb5
+--- /dev/null
++++ b/frontend/src/sections/FechasClave/FechasClave.module.css
+@@ -0,0 +1,21 @@
++.linea { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--line-strong); max-width: 820px; }
++.item {
++  position: relative; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: baseline;
++  padding: 0.85rem 1rem 0.85rem 1.5rem;
++}
++.item::before {
++  content: ''; position: absolute; left: -7px; top: 1.2rem; width: 12px; height: 12px;
++  border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 3px var(--navy-950);
++}
++.titulo { flex: 1 1 240px; font-weight: 500; color: var(--ink); }
++.fecha { font-family: var(--font-mono); font-size: 0.9rem; color: var(--cyan-200); }
++.etiqueta {
++  font: 600 0.7rem/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase;
++  padding: 0.3rem 0.55rem; border-radius: 999px; border: 1px solid var(--line-strong);
++}
++.vencida .titulo, .vencida .fecha { color: var(--ink-3); text-decoration: line-through; }
++.vencida::before { background: var(--ink-3); }
++.proxima { background: rgba(6, 139, 203, 0.12); border-radius: 6px; }
++.proxima::before { background: var(--gold); box-shadow: 0 0 0 3px var(--navy-950), 0 0 12px var(--gold); }
++.proxima .etiqueta { background: var(--gold); border-color: var(--gold); color: var(--navy-900); }
++.pendiente .fecha { font-style: italic; color: var(--gold-200); }
+diff --git a/frontend/src/sections/Pendiente.jsx b/frontend/src/sections/Pendiente.jsx
+new file mode 100644
+index 0000000..a0a0478
+--- /dev/null
++++ b/frontend/src/sections/Pendiente.jsx
+@@ -0,0 +1,13 @@
++import { esPendiente } from '../data/pendiente.js'
++
++/** Muestra el valor, o un aviso visible si aún es PENDIENTE. */
++export function Valor({ texto }) {
++  if (esPendiente(texto)) {
++    return (
++      <span className="dato-pendiente" title="Dato pendiente por confirmar">
++        {texto}
++      </span>
++    )
++  }
++  return <>{texto}</>
++}
+diff --git a/frontend/src/sections/Reglas/Reglas.jsx b/frontend/src/sections/Reglas/Reglas.jsx
+new file mode 100644
+index 0000000..792b5d3
+--- /dev/null
++++ b/frontend/src/sections/Reglas/Reglas.jsx
+@@ -0,0 +1,42 @@
++import { reglas, ENLACE_GUIA_AUTORES, PDF_REGLAS } from '../../data/reglas.js'
++import { esPendiente } from '../../data/pendiente.js'
++import { Valor } from '../Pendiente.jsx'
++import '../secciones.css'
++import s from './Reglas.module.css'
++
++export default function Reglas() {
++  return (
++    <section id="reglas" className="seccion-contenido" aria-labelledby="reglas-titulo">
++      <div className="seccion-contenido__interior">
++        <p className="seccion-contenido__etiqueta">Convocatoria</p>
++        <h2 id="reglas-titulo">Reglas de participación</h2>
++        <div className={s.bloques}>
++          {reglas.map((b) => (
++            <div key={b.titulo} className={s.bloque}>
++              <h3>{b.titulo}</h3>
++              <ul>
++                {b.puntos.map((p, i) => (
++                  <li key={i}>
++                    <Valor texto={p} />
++                  </li>
++                ))}
++              </ul>
++            </div>
++          ))}
++        </div>
++        <div className={s.acciones}>
++          <a className="btn btn--ghost" href={ENLACE_GUIA_AUTORES}>
++            <span className="btn__label">Plantilla y guía para autores</span>
++          </a>
++          {esPendiente(PDF_REGLAS) ? (
++            <span className="dato-pendiente">PDF de reglas pendiente</span>
++          ) : (
++            <a className="btn btn--primary" href={PDF_REGLAS} download>
++              <span className="btn__label">Descargar reglas (PDF)</span>
++            </a>
++          )}
++        </div>
++      </div>
++    </section>
++  )
++}
+diff --git a/frontend/src/sections/Reglas/Reglas.module.css b/frontend/src/sections/Reglas/Reglas.module.css
+new file mode 100644
+index 0000000..f2fb864
+--- /dev/null
++++ b/frontend/src/sections/Reglas/Reglas.module.css
+@@ -0,0 +1,5 @@
++.bloques { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
++.bloque { border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem 1.5rem; background: rgba(3, 12, 28, 0.45); }
++.bloque ul { margin: 0; padding-left: 1.2rem; }
++.bloque li + li { margin-top: 0.4rem; }
++.acciones { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: center; margin-top: 2rem; }
+diff --git a/frontend/src/sections/Sede/Sede.jsx b/frontend/src/sections/Sede/Sede.jsx
+new file mode 100644
+index 0000000..7b74d94
+--- /dev/null
++++ b/frontend/src/sections/Sede/Sede.jsx
+@@ -0,0 +1,86 @@
++import { sede } from '../../data/sede.js'
++import { esPendiente } from '../../data/pendiente.js'
++import { Valor } from '../Pendiente.jsx'
++import '../secciones.css'
++import s from './Sede.module.css'
++
++export default function Sede() {
++  const destino = encodeURIComponent(sede.busquedaMapa)
++  const hayMapa = !esPendiente(sede.busquedaMapa)
++
++  return (
++    <section id="sede" className="seccion-contenido" aria-labelledby="sede-titulo">
++      <div className="seccion-contenido__interior">
++        <p className="seccion-contenido__etiqueta">Lugar</p>
++        <h2 id="sede-titulo">Sede y cómo llegar</h2>
++        <div className={s.contenido}>
++          <div>
++            <h3>
++              <Valor texto={sede.nombre} />
++            </h3>
++            <p>
++              <Valor texto={sede.direccion} />, <Valor texto={sede.ciudad} />
++            </p>
++            {(sede.horario.length > 0 || sede.aforo != null) && (
++              <dl className={s.ficha}>
++                {sede.horario.length > 0 && (
++                  <>
++                    <dt>Horario</dt>
++                    <dd>De {sede.horario.join(' y de ')}</dd>
++                  </>
++                )}
++                {sede.aforo != null && (
++                  <>
++                    <dt>Aforo máximo</dt>
++                    <dd>{sede.aforo} personas</dd>
++                  </>
++                )}
++              </dl>
++            )}
++            <div className={s.botones}>
++              <a
++                className="btn btn--primary"
++                href={hayMapa ? `https://www.google.com/maps/dir/?api=1&destination=${destino}` : undefined}
++                aria-disabled={!hayMapa}
++                target="_blank"
++                rel="noopener noreferrer"
++              >
++                <span className="btn__label">Cómo llegar · Maps</span>
++              </a>
++              <a
++                className="btn btn--ghost"
++                href={hayMapa ? `https://waze.com/ul?q=${destino}&navigate=yes` : undefined}
++                aria-disabled={!hayMapa}
++                target="_blank"
++                rel="noopener noreferrer"
++              >
++                <span className="btn__label">Abrir en Waze</span>
++              </a>
++            </div>
++            <ul className={s.indicaciones}>
++              {sede.indicaciones.map((i) => (
++                <li key={i.titulo}>
++                  <strong>{i.titulo}:</strong> <Valor texto={i.texto} />
++                </li>
++              ))}
++            </ul>
++          </div>
++          <div className={s.mapa}>
++            {hayMapa ? (
++              <iframe
++                title={`Mapa de ${sede.nombre}`}
++                src={`https://www.google.com/maps?q=${destino}&output=embed`}
++                loading="lazy"
++                referrerPolicy="no-referrer-when-downgrade"
++              />
++            ) : (
++              <p className={s.mapaVacio}>
++                <span className="dato-pendiente">El mapa aparece cuando se confirme la dirección.</span>
++              </p>
++            )}
++          </div>
++        </div>
++      </div>
++    </section>
++  )
++}
+diff --git a/frontend/src/sections/Sede/Sede.module.css b/frontend/src/sections/Sede/Sede.module.css
+new file mode 100644
+index 0000000..bbf7016
+--- /dev/null
++++ b/frontend/src/sections/Sede/Sede.module.css
+@@ -0,0 +1,15 @@
++.contenido { display: grid; gap: 2rem; grid-template-columns: 1fr; }
++@media (min-width: 50em) { .contenido { grid-template-columns: 1fr 1fr; } }
++.ficha { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 1rem 0 0; }
++.ficha dt { font-weight: 600; color: var(--ink); }
++.ficha dd { margin: 0; }
++.botones { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1.5rem 0; }
++.botones a[aria-disabled='true'] { opacity: 0.45; pointer-events: none; box-shadow: none; }
++.botones a[aria-disabled='true']::after { display: none; }
++.indicaciones { padding-left: 1.2rem; margin: 0; }
++.indicaciones strong { color: var(--ink); }
++.mapa iframe { width: 100%; height: 320px; border: 1px solid var(--line-strong); border-radius: 8px; }
++.mapaVacio {
++  display: grid; place-items: center; min-height: 220px; margin: 0; padding: 1rem;
++  border: 1px dashed var(--line-strong); border-radius: 8px; text-align: center;
++}
+diff --git a/frontend/src/sections/secciones.css b/frontend/src/sections/secciones.css
+new file mode 100644
+index 0000000..420f7fc
+--- /dev/null
++++ b/frontend/src/sections/secciones.css
+@@ -0,0 +1,57 @@
++/* Estilos compartidos de las secciones de contenido (HU-06 a HU-10, Luis).
++   Usan las variables de src/styles/tokens.css del equipo (tema oscuro). */
++
++.dato-pendiente {
++  background: rgba(253, 175, 29, 0.12);
++  color: var(--gold-200);
++  border: 1px dashed rgba(253, 175, 29, 0.6);
++  border-radius: 4px;
++  padding: 0 4px;
++  font-style: italic;
++}
++
++/* Bloque base de cada sección: mismo ancho y márgenes que el resto del sitio */
++.seccion-contenido {
++  padding: clamp(3rem, 8vw, 6rem) var(--pad-r) clamp(3rem, 8vw, 6rem) var(--pad-l);
++  border-top: 1px solid var(--line);
++  scroll-margin-top: var(--nav-h);
++}
++
++.seccion-contenido__interior {
++  max-width: 1100px;
++  margin: 0 auto;
++  font-size: 1rem;
++  line-height: 1.6;
++  color: var(--ink-2);
++}
++
++.seccion-contenido__etiqueta {
++  margin: 0 0 0.5rem;
++  font: 500 0.75rem/1 var(--font-mono);
++  letter-spacing: 0.14em;
++  text-transform: uppercase;
++  color: var(--cyan);
++}
++
++.seccion-contenido h2 {
++  margin: 0 0 2rem;
++  font-family: var(--font-display);
++  font-weight: 600;
++  font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2.5rem);
++  line-height: 1.15;
++  color: var(--ink);
++}
++
++.seccion-contenido h3 {
++  margin: 0 0 0.75rem;
++  font-family: var(--font-sans);
++  font-weight: 600;
++  font-size: 1.15rem;
++  color: var(--ink);
++}
++
++.seccion-contenido a:not([class]) {
++  color: var(--cyan);
++  text-decoration: underline;
++  text-underline-offset: 3px;
++}
+-- 
+2.43.0
+
