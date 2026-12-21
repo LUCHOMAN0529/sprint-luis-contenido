@@ -1,0 +1,1389 @@
+From 1b9493cbadfc5ec214012b4ef8f45b5214698f16 Mon Sep 17 00:00:00 2001
+From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:50:10 +0000
+Subject: [PATCH] =?UTF-8?q?feat(preinscripcion):=20ventana=20de=20preinscr?=
+ =?UTF-8?q?ipci=C3=B3n,=20cambio=20de=20plan,=20validaci=C3=B3n=20y=20conf?=
+ =?UTF-8?q?irmaci=C3=B3n=20(HU-18=20a=20HU-21)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- HU-18: <dialog> que se abre con cualquier enlace a #preinscripcion: el botón
+  del hero, los dos del menú y uno nuevo en cada tarjeta de tarifa (reemplaza
+  «Preinscripción en línea · próximamente»). Esc la cierra y el foco vuelve al botón.
+- HU-19: la tarifa se elige arriba, con el precio de preventa o regular según la
+  fecha (INICIO_REGULAR de congreso.js). Desde una tarjeta abre con esa tarifa
+  (data-plan). Cambiar de plan no borra lo escrito.
+- HU-20: nombre con apellido, documento según el tipo, correo, teléfono, vínculo
+  y número IEEE para la tarifa de miembro, mayor de 18 y autorización de datos.
+  Errores en cada campo y en un resumen con enlaces; el foco va al resumen.
+- HU-21: confirmación con código TC27-XXXXXX, resumen y qué sigue.
+- Reglas en lib/preinscripcion.js y textos en data/preinscripcion.js (para la
+  versión en inglés). 10 pruebas nuevas en pruebas/preinscripcion.test.js.
+- ENDPOINT_PREINSCRIPCION sigue PENDIENTE: mientras tanto la ventana funciona en
+  modo de prueba, no envía nada y lo dice en la confirmación. El aviso de
+  privacidad es el borrador del paquete y se marca «en revisión por Jurídica».
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
+---
+ frontend/pruebas/preinscripcion.test.js    |  92 ++++
+ frontend/src/App.jsx                       |   3 +
+ frontend/src/components/Hero.jsx           |   2 +-
+ frontend/src/components/Navbar.jsx         |   4 +-
+ frontend/src/components/Preinscripcion.jsx | 407 ++++++++++++++++++
+ frontend/src/components/Tarifas.jsx        |  13 +-
+ frontend/src/data/preinscripcion.js        | 115 +++++
+ frontend/src/lib/preinscripcion.js         | 129 ++++++
+ frontend/src/main.jsx                      |   1 +
+ frontend/src/styles/preinscripcion.css     | 468 +++++++++++++++++++++
+ 10 files changed, 1226 insertions(+), 8 deletions(-)
+ create mode 100644 frontend/pruebas/preinscripcion.test.js
+ create mode 100644 frontend/src/components/Preinscripcion.jsx
+ create mode 100644 frontend/src/data/preinscripcion.js
+ create mode 100644 frontend/src/lib/preinscripcion.js
+ create mode 100644 frontend/src/styles/preinscripcion.css
+
+diff --git a/frontend/pruebas/preinscripcion.test.js b/frontend/pruebas/preinscripcion.test.js
+new file mode 100644
+index 0000000..29866d6
+--- /dev/null
++++ b/frontend/pruebas/preinscripcion.test.js
+@@ -0,0 +1,92 @@
++import { describe, expect, it } from 'vitest'
++import {
++  cambiarPlan,
++  codigoPreinscripcion,
++  datosParaEnviar,
++  formularioVacio,
++  precioVigente,
++  validarCampo,
++  validarFormulario,
++} from '../src/lib/preinscripcion.js'
++
++const valido = () => ({
++  ...formularioVacio('externo'),
++  nombre: 'Ana María Pérez',
++  documento: '1.045.678.901',
++  correo: 'Ana@Correo.com ',
++  telefono: '300 123 4567',
++  institucion: 'Universidad del Norte',
++  programa: 'Ingeniería Biomédica',
++  mayorDeEdad: true,
++  autorizaDatos: true,
++})
++
++describe('HU-20 validación', () => {
++  it('un formulario completo no tiene errores', () => {
++    expect(validarFormulario(valido())).toEqual({})
++  })
++
++  it('el formulario vacío marca los obligatorios y las dos casillas', () => {
++    const e = validarFormulario(formularioVacio())
++    expect(e).toMatchObject({ nombre: 'requerido', documento: 'requerido', correo: 'requerido', telefono: 'requerido' })
++    expect(e.autorizaDatos).toBe('autorizaDatos')
++    expect(e.mayorDeEdad).toBe('mayorDeEdad')
++    expect(e.noticias).toBeUndefined()
++  })
++
++  it('pide nombre y apellido, solo con letras', () => {
++    expect(validarCampo('nombre', { nombre: 'Ana' })).toBe('nombreCompleto')
++    expect(validarCampo('nombre', { nombre: 'Ana 123' })).toBe('nombreLetras')
++    expect(validarCampo('nombre', { nombre: "José D'Ávila" })).toBe('')
++  })
++
++  it('valida el documento según el tipo', () => {
++    expect(validarCampo('documento', { tipoDocumento: 'CC', documento: '12a45' })).toBe('documentoCC')
++    expect(validarCampo('documento', { tipoDocumento: 'PA', documento: 'AB12345' })).toBe('')
++    expect(validarCampo('documento', { tipoDocumento: 'CE', documento: '12' })).toBe('documentoOtro')
++  })
++
++  it('valida correo y teléfono', () => {
++    expect(validarCampo('correo', { correo: 'ana@correo' })).toBe('correo')
++    expect(validarCampo('telefono', { telefono: '+57 300 123 4567' })).toBe('')
++    expect(validarCampo('telefono', { telefono: '123' })).toBe('telefono')
++  })
++
++  it('la tarifa de miembro pide el vínculo y, si es IEEE, el número', () => {
++    const f = { ...valido(), plan: 'miembro' }
++    expect(validarFormulario(f)).toEqual({ vinculo: 'vinculo' })
++    expect(validarFormulario({ ...f, vinculo: 'ieee' })).toEqual({ numeroIEEE: 'requerido' })
++    expect(validarFormulario({ ...f, vinculo: 'ieee', numeroIEEE: '12345' })).toEqual({ numeroIEEE: 'numeroIEEE' })
++    expect(validarFormulario({ ...f, vinculo: 'ieee', numeroIEEE: '98765432' })).toEqual({})
++    expect(validarFormulario({ ...f, vinculo: 'unisimon' })).toEqual({})
++  })
++})
++
++describe('HU-19 cambiar de plan', () => {
++  it('conserva lo escrito y limpia los datos de miembro al pasar a externo', () => {
++    const f = { ...valido(), plan: 'miembro', vinculo: 'ieee', numeroIEEE: '98765432' }
++    const g = cambiarPlan(f, 'externo')
++    expect(g.nombre).toBe(f.nombre)
++    expect(g).toMatchObject({ plan: 'externo', vinculo: '', numeroIEEE: '' })
++    expect(cambiarPlan(g, 'miembro').plan).toBe('miembro')
++  })
++
++  it('el precio cambia solo cuando termina la preventa', () => {
++    const t = { preventa: 55000, regular: 75000 }
++    const inicio = new Date('2027-05-01T00:00:00-05:00').getTime()
++    expect(precioVigente(t, inicio - 1000, inicio)).toEqual({ periodo: 'preventa', valor: 55000 })
++    expect(precioVigente(t, inicio, inicio)).toEqual({ periodo: 'regular', valor: 75000 })
++  })
++})
++
++describe('HU-21 confirmación', () => {
++  it('limpia los datos antes de enviarlos', () => {
++    const d = datosParaEnviar(valido(), new Date('2027-01-10T15:00:00Z'))
++    expect(d).toMatchObject({ documento: '1045678901', correo: 'ana@correo.com', fecha: '2027-01-10T15:00:00.000Z' })
++  })
++
++  it('el código de preinscripción tiene el formato TC27-XXXXXX', () => {
++    expect(codigoPreinscripcion(() => 0)).toBe('TC27-AAAAAA')
++    expect(codigoPreinscripcion()).toMatch(/^TC27-[A-Z2-9]{6}$/)
++  })
++})
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index fb10c08..0bff822 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -11,6 +11,7 @@ import Tarifas from './components/Tarifas.jsx'
+ import Preguntas from './components/Preguntas.jsx'
+ import Sede from './components/Sede.jsx'
+ import Avales from './components/Avales.jsx'
++import Preinscripcion from './components/Preinscripcion.jsx'
+ 
+ export default function App() {
+   return (
+@@ -35,6 +36,8 @@ export default function App() {
+         <Sede />
+         <Avales />
+       </main>
++      {/* HU-18 a HU-21: se abre con cualquier enlace a #preinscripcion */}
++      <Preinscripcion />
+     </>
+   )
+ }
+diff --git a/frontend/src/components/Hero.jsx b/frontend/src/components/Hero.jsx
+index 5ab2ae0..0a2fece 100644
+--- a/frontend/src/components/Hero.jsx
++++ b/frontend/src/components/Hero.jsx
+@@ -111,7 +111,7 @@ export default function Hero() {
+         <div className="hero__action">
+           <Countdown iso={congreso.fechaISO} hora={congreso.inauguracion} />
+           <div className="hero__ctas">
+-            <a className="btn btn--primary" href="#tarifas">
++            <a className="btn btn--primary" href="#preinscripcion">
+               <span className="btn__label">Preinscríbete</span>
+               <span className="btn__icon" aria-hidden="true">
+                 <ArrowIcon />
+diff --git a/frontend/src/components/Navbar.jsx b/frontend/src/components/Navbar.jsx
+index 599e35e..d493fba 100644
+--- a/frontend/src/components/Navbar.jsx
++++ b/frontend/src/components/Navbar.jsx
+@@ -104,7 +104,7 @@ export default function Navbar() {
+           </ul>
+         </nav>
+ 
+-        <a className="nav__cta" href="#tarifas">
++        <a className="nav__cta" href="#preinscripcion">
+           Preinscríbete
+           <span className="nav__cta-box" aria-hidden="true">
+             [ <ArrowIcon /> ]
+@@ -144,7 +144,7 @@ export default function Navbar() {
+             </li>
+           ))}
+         </ul>
+-        <a className="btn btn--primary btn--block" href="#tarifas" onClick={close}>
++        <a className="btn btn--primary btn--block" href="#preinscripcion" onClick={close}>
+           <span className="btn__label">Preinscríbete</span>
+           <span className="btn__icon" aria-hidden="true">
+             <ArrowIcon />
+diff --git a/frontend/src/components/Preinscripcion.jsx b/frontend/src/components/Preinscripcion.jsx
+new file mode 100644
+index 0000000..6d9b838
+--- /dev/null
++++ b/frontend/src/components/Preinscripcion.jsx
+@@ -0,0 +1,407 @@
++import { useCallback, useEffect, useId, useRef, useState } from 'react'
++import { INICIO_REGULAR, tarifas } from '../data/congreso.js'
++import { AVISO_APROBADO, ENDPOINT_PREINSCRIPCION, textos as T } from '../data/preinscripcion.js'
++import { esPendiente } from '../data/pendiente.js'
++import { formatoCOP } from '../lib/format.js'
++import {
++  TIPOS_DOCUMENTO,
++  cambiarPlan,
++  codigoPreinscripcion,
++  datosParaEnviar,
++  formularioVacio,
++  precioVigente,
++  validarCampo,
++  validarFormulario,
++} from '../lib/preinscripcion.js'
++import { ArrowIcon } from './Icons.jsx'
++
++/**
++ * HU-18 a HU-21 · Ventana de preinscripción.
++ * Se abre con cualquier enlace a #preinscripcion (hero, menú y tarjetas de tarifa).
++ * Si el enlace tiene data-plan="miembro" o "externo", la ventana abre con ese plan.
++ * Usa <dialog>: el foco queda dentro, Esc la cierra y al cerrar el foco vuelve al botón.
++ */
++export default function Preinscripcion() {
++  const dialogo = useRef(null)
++  const [form, setForm] = useState(() => formularioVacio())
++  const [errores, setErrores] = useState({})
++  const [tocados, setTocados] = useState({})
++  const [intento, setIntento] = useState(false)
++  const [estado, setEstado] = useState('form') // 'form' | 'enviando' | 'listo' | 'error'
++  const [resultado, setResultado] = useState(null)
++  const resumenRef = useRef(null)
++  const tituloListoRef = useRef(null)
++  const uid = useId()
++  const idDe = (c) => `${uid}-${c}`
++
++  const abrir = useCallback((plan) => {
++    setForm((f) => (plan && tarifas.some((t) => t.id === plan) ? cambiarPlan(f, plan) : f))
++    const d = dialogo.current
++    if (d && !d.open) d.showModal()
++  }, [])
++
++  // Cualquier enlace a #preinscripcion abre la ventana (no hace falta tocar cada botón).
++  useEffect(() => {
++    const alClic = (e) => {
++      const a = e.target.closest?.('a[href="#preinscripcion"], [data-preinscripcion]')
++      if (!a) return
++      e.preventDefault()
++      abrir(a.dataset.plan)
++    }
++    document.addEventListener('click', alClic)
++    if (window.location.hash === '#preinscripcion') abrir()
++    return () => document.removeEventListener('click', alClic)
++  }, [abrir])
++
++  const cerrar = () => dialogo.current?.close()
++
++  const reiniciar = () => {
++    setForm((f) => formularioVacio(f.plan))
++    setErrores({})
++    setTocados({})
++    setIntento(false)
++    setResultado(null)
++    setEstado('form')
++  }
++
++  const actualizar = (campo, valor) => {
++    setForm((f) => {
++      const g = campo === 'plan' ? cambiarPlan(f, valor) : { ...f, [campo]: valor }
++      if (intento || tocados[campo]) setErrores(validarFormulario(g))
++      return g
++    })
++  }
++
++  const alSalir = (campo) => {
++    setTocados((t) => ({ ...t, [campo]: true }))
++    const e = validarCampo(campo, form)
++    setErrores((prev) => {
++      const n = { ...prev }
++      if (e) n[campo] = e
++      else delete n[campo]
++      return n
++    })
++  }
++
++  const enviar = async (ev) => {
++    ev.preventDefault()
++    setIntento(true)
++    const e = validarFormulario(form)
++    setErrores(e)
++    if (Object.keys(e).length > 0) {
++      requestAnimationFrame(() => resumenRef.current?.focus())
++      return
++    }
++    setEstado('enviando')
++    const datos = datosParaEnviar(form)
++    const codigo = codigoPreinscripcion()
++    const modoPrueba = esPendiente(ENDPOINT_PREINSCRIPCION)
++    try {
++      if (!modoPrueba) {
++        const r = await fetch(ENDPOINT_PREINSCRIPCION, {
++          method: 'POST',
++          headers: { 'Content-Type': 'application/json' },
++          body: JSON.stringify({ ...datos, codigo }),
++        })
++        if (!r.ok) throw new Error(String(r.status))
++      }
++      setResultado({ codigo, datos, modoPrueba })
++      setEstado('listo')
++      requestAnimationFrame(() => tituloListoRef.current?.focus())
++    } catch {
++      setEstado('error')
++    }
++  }
++
++  const ahora = Date.now()
++  const tarifa = tarifas.find((t) => t.id === form.plan) ?? tarifas[0]
++  const precio = precioVigente(tarifa, ahora, INICIO_REGULAR)
++  const listaErrores = Object.entries(errores)
++  const ver = (c) => (intento || tocados[c]) && errores[c]
++
++  const Campo = ({ c, tipo = 'text', auto, ayuda, ...resto }) => {
++    const err = ver(c)
++    const desc = [ayuda && idDe(`${c}-ayuda`), err && idDe(`${c}-error`)].filter(Boolean).join(' ') || undefined
++    return (
++      <div className={`prein__campo${err ? ' prein__campo--error' : ''}`}>
++        <label htmlFor={idDe(c)}>
++          {T.campos[c] ?? resto.etiqueta} <span className="prein__req">({T.obligatorio})</span>
++        </label>
++        <input
++          id={idDe(c)}
++          name={c}
++          type={tipo}
++          autoComplete={auto}
++          value={form[c]}
++          onChange={(e) => actualizar(c, e.target.value)}
++          onBlur={() => alSalir(c)}
++          aria-invalid={err ? true : undefined}
++          aria-describedby={desc}
++          aria-required="true"
++          {...resto}
++        />
++        {ayuda && (
++          <p id={idDe(`${c}-ayuda`)} className="prein__ayuda">
++            {ayuda}
++          </p>
++        )}
++        {err && (
++          <p id={idDe(`${c}-error`)} className="prein__error">
++            {T.errores[err]}
++          </p>
++        )}
++      </div>
++    )
++  }
++
++  const Casilla = ({ c, texto, obligatoria = true, children }) => {
++    const err = ver(c)
++    return (
++      <div className={`prein__casilla${err ? ' prein__campo--error' : ''}`}>
++        <input
++          id={idDe(c)}
++          type="checkbox"
++          checked={form[c]}
++          onChange={(e) => actualizar(c, e.target.checked)}
++          aria-invalid={err ? true : undefined}
++          aria-describedby={err ? idDe(`${c}-error`) : undefined}
++          aria-required={obligatoria || undefined}
++        />
++        <label htmlFor={idDe(c)}>{texto}</label>
++        {children}
++        {err && (
++          <p id={idDe(`${c}-error`)} className="prein__error">
++            {T.errores[err]}
++          </p>
++        )}
++      </div>
++    )
++  }
++
++  return (
++    <dialog
++      ref={dialogo}
++      id="preinscripcion"
++      className="prein"
++      aria-labelledby={idDe('titulo')}
++      onClose={() => estado === 'listo' && reiniciar()}
++      onClick={(e) => e.target === dialogo.current && cerrar()}
++    >
++      <div className="prein__panel">
++        <header className="prein__head">
++          <p className="prein__kicker">// {estado === 'listo' ? T.listo.kicker : T.kicker}</p>
++          <button type="button" className="prein__cerrar" onClick={cerrar} aria-label={T.cerrar}>
++            <span aria-hidden="true">×</span>
++          </button>
++        </header>
++
++        {estado === 'listo' && resultado ? (
++          <div className="prein__listo">
++            <h2 id={idDe('titulo')} className="prein__titulo" tabIndex={-1} ref={tituloListoRef}>
++              {T.listo.titulo}
++            </h2>
++            {resultado.modoPrueba && <p className="pendiente prein__prueba">{T.listo.modoPrueba}</p>}
++            <div className="prein__codigo">
++              <span>{T.listo.codigo}</span>
++              <strong>{resultado.codigo}</strong>
++              <p>{T.listo.codigoAyuda}</p>
++            </div>
++            <h3>{T.listo.resumen}</h3>
++            <dl className="prein__resumen">
++              <dt>{T.listo.nombre}</dt>
++              <dd>{resultado.datos.nombre}</dd>
++              <dt>{T.listo.correo}</dt>
++              <dd>{resultado.datos.correo}</dd>
++              <dt>{T.listo.plan}</dt>
++              <dd>{tarifas.find((t) => t.id === resultado.datos.plan)?.categoria}</dd>
++              <dt>{T.listo.valor}</dt>
++              <dd>
++                {formatoCOP(precio.valor)} COP · {T.periodo[precio.periodo]}
++              </dd>
++              <dt>{T.listo.participacion}</dt>
++              <dd>{T.participacion[resultado.datos.participacion]}</dd>
++            </dl>
++            <h3>{T.listo.pasos}</h3>
++            <ul className="prein__pasos">
++              {T.listo.pasosLista.map((p) => (
++                <li key={p}>{p}</li>
++              ))}
++            </ul>
++            <div className="prein__acciones">
++              <button type="button" className="btn btn--primary" onClick={cerrar}>
++                <span className="btn__label">{T.listo.cerrar}</span>
++              </button>
++              <button type="button" className="btn btn--ghost" onClick={reiniciar}>
++                <span className="btn__label">{T.listo.otra}</span>
++              </button>
++            </div>
++          </div>
++        ) : (
++          <form className="prein__form" noValidate onSubmit={enviar}>
++            <h2 id={idDe('titulo')} className="prein__titulo">
++              {T.titulo}
++            </h2>
++            <p className="prein__entrada">{T.entrada}</p>
++
++            {intento && listaErrores.length > 0 && (
++              <div className="prein__errores" role="alert" tabIndex={-1} ref={resumenRef}>
++                <p>{T.resumenErrores(listaErrores.length)}</p>
++                <ul>
++                  {listaErrores.map(([c, e]) => (
++                    <li key={c}>
++                      <a href={`#${idDe(c)}`}>
++                        {T.nombresCampo[c] ? `${T.nombresCampo[c]}: ` : ''}
++                        {T.nombresCampo[c]
++                          ? T.errores[e].charAt(0).toLowerCase() + T.errores[e].slice(1)
++                          : T.errores[e]}
++                      </a>
++                    </li>
++                  ))}
++                </ul>
++              </div>
++            )}
++
++            <fieldset className="prein__grupo">
++              <legend>{T.planLeyenda}</legend>
++              <p className="prein__ayuda">{T.planAyuda}</p>
++              <div className="prein__planes">
++                {tarifas.map((t) => {
++                  const p = precioVigente(t, ahora, INICIO_REGULAR)
++                  return (
++                    <label key={t.id} className="prein__plan">
++                      <input
++                        type="radio"
++                        name="plan"
++                        value={t.id}
++                        checked={form.plan === t.id}
++                        onChange={() => actualizar('plan', t.id)}
++                      />
++                      <span className="prein__plan-nombre">{t.categoria}</span>
++                      <span className="prein__plan-precio">
++                        {formatoCOP(p.valor)} <small>COP · {T.periodo[p.periodo]}</small>
++                      </span>
++                    </label>
++                  )
++                })}
++              </div>
++            </fieldset>
++
++            {form.plan === 'miembro' && (
++              <fieldset
++                className={`prein__grupo${ver('vinculo') ? ' prein__campo--error' : ''}`}
++                aria-describedby={ver('vinculo') ? idDe('vinculo-error') : undefined}
++              >
++                <legend id={idDe('vinculo')} tabIndex={-1}>
++                  {T.vinculoLeyenda}
++                </legend>
++                <div className="prein__opciones">
++                  {Object.entries(T.vinculo).map(([v, txt]) => (
++                    <label key={v} className="prein__opcion">
++                      <input
++                        type="radio"
++                        name="vinculo"
++                        value={v}
++                        checked={form.vinculo === v}
++                        onChange={() => actualizar('vinculo', v)}
++                      />
++                      {txt}
++                    </label>
++                  ))}
++                </div>
++                {ver('vinculo') && (
++                  <p id={idDe('vinculo-error')} className="prein__error">
++                    {T.errores[errores.vinculo]}
++                  </p>
++                )}
++                <p className="prein__ayuda">{T.vinculoNota}</p>
++                {form.vinculo === 'ieee' &&
++                  Campo({ c: 'numeroIEEE', inputMode: 'numeric', ayuda: T.numeroIEEEAyuda, etiqueta: T.numeroIEEE })}
++              </fieldset>
++            )}
++
++            <fieldset className="prein__grupo">
++              <legend>{T.participacionLeyenda}</legend>
++              <div className="prein__opciones">
++                {Object.entries(T.participacion).map(([v, txt]) => (
++                  <label key={v} className="prein__opcion">
++                    <input
++                      type="radio"
++                      name="participacion"
++                      value={v}
++                      checked={form.participacion === v}
++                      onChange={() => actualizar('participacion', v)}
++                    />
++                    {txt}
++                  </label>
++                ))}
++              </div>
++              {form.participacion === 'ponente' && <p className="prein__ayuda">{T.participacionNota}</p>}
++            </fieldset>
++
++            <fieldset className="prein__grupo">
++              <legend>{T.datosLeyenda}</legend>
++              <div className="prein__rejilla">
++                {Campo({ c: 'nombre', auto: 'name' })}
++                <div className="prein__campo">
++                  <label htmlFor={idDe('tipoDocumento')}>{T.campos.tipoDocumento}</label>
++                  <select
++                    id={idDe('tipoDocumento')}
++                    value={form.tipoDocumento}
++                    onChange={(e) => actualizar('tipoDocumento', e.target.value)}
++                  >
++                    {TIPOS_DOCUMENTO.map((t) => (
++                      <option key={t} value={t}>
++                        {T.tiposDocumento[t]}
++                      </option>
++                    ))}
++                  </select>
++                </div>
++                {Campo({ c: 'documento', inputMode: form.tipoDocumento === 'CC' ? 'numeric' : undefined })}
++                {Campo({ c: 'correo', tipo: 'email', auto: 'email', ayuda: T.ayudas.correo })}
++                {Campo({ c: 'telefono', tipo: 'tel', auto: 'tel', ayuda: T.ayudas.telefono })}
++                {Campo({ c: 'institucion', auto: 'organization' })}
++                {Campo({ c: 'programa', auto: 'organization-title' })}
++              </div>
++            </fieldset>
++
++            <div className="prein__grupo prein__legal">
++              {Casilla({ c: 'mayorDeEdad', texto: T.mayorDeEdad })}
++              {Casilla({
++                c: 'autorizaDatos',
++                texto: T.autorizaDatos,
++                children: (
++                  <details className="prein__aviso">
++                    <summary>{T.avisoResumen}</summary>
++                    {!AVISO_APROBADO && <p className="pendiente">{T.avisoPendiente}</p>}
++                    {T.aviso.map((p) => (
++                      <p key={p}>{p}</p>
++                    ))}
++                  </details>
++                ),
++              })}
++              {Casilla({ c: 'noticias', texto: T.noticias, obligatoria: false })}
++            </div>
++
++            {estado === 'error' && (
++              <p className="prein__errores" role="alert">
++                {T.errorEnvio}
++              </p>
++            )}
++
++            <div className="prein__acciones">
++              <button type="submit" className="btn btn--primary" disabled={estado === 'enviando'}>
++                <span className="btn__label">{estado === 'enviando' ? T.enviando : T.enviar}</span>
++                <span className="btn__icon">
++                  <ArrowIcon />
++                </span>
++              </button>
++              <p className="prein__total">
++                {formatoCOP(precio.valor)} COP · {T.periodo[precio.periodo]}
++              </p>
++            </div>
++          </form>
++        )}
++      </div>
++    </dialog>
++  )
++}
+diff --git a/frontend/src/components/Tarifas.jsx b/frontend/src/components/Tarifas.jsx
+index cf64a8c..0c39384 100644
+--- a/frontend/src/components/Tarifas.jsx
++++ b/frontend/src/components/Tarifas.jsx
+@@ -6,7 +6,7 @@ import { useCountdown } from '../hooks/useCountdown.js'
+ import SectionHead from './SectionHead.jsx'
+ import Reveal from './Reveal.jsx'
+ import HudFrame from './HudFrame.jsx'
+-import { BuildingIcon, ClockIcon, DocIcon } from './Icons.jsx'
++import { ArrowIcon, BuildingIcon, ClockIcon, DocIcon } from './Icons.jsx'
+ 
+ const NOTA_ICONOS = { cobro: BuildingIcon, postular: DocIcon, cambio: ClockIcon }
+ const pad = (n) => String(n).padStart(2, '0')
+@@ -157,10 +157,13 @@ function Tarifa({ t, n, regular }) {
+             Ahorras <strong>{formatoCOP(t.regular - t.preventa)}</strong> si te inscribes en preventa.
+           </p>
+         )}
+-        <p className="tarifa__soon">
+-          <span className="tarifa__soon-dot" aria-hidden="true" />
+-          Preinscripción en línea · próximamente
+-        </p>
++        {/* HU-18 y HU-19: abre la ventana de preinscripción con esta tarifa ya elegida */}
++        <a className="btn btn--ghost tarifa__cta" href="#preinscripcion" data-plan={t.id}>
++          <span className="btn__label">Preinscribirme</span>
++          <span className="btn__icon" aria-hidden="true">
++            <ArrowIcon />
++          </span>
++        </a>
+       </div>
+     </article>
+   )
+diff --git a/frontend/src/data/preinscripcion.js b/frontend/src/data/preinscripcion.js
+new file mode 100644
+index 0000000..80b3a50
+--- /dev/null
++++ b/frontend/src/data/preinscripcion.js
+@@ -0,0 +1,115 @@
++// HU-18 a HU-21 · Textos y configuración de la preinscripción.
++// Los textos están aquí (no en el componente) para que la versión en inglés
++// (HU-40) solo tenga que traducir este archivo.
++
++/**
++ * A dónde se envían las preinscripciones (POST con JSON).
++ * PENDIENTE: definir con Laura si van al backend del repo, a un formulario de
++ * Google o a otro servicio. Mientras diga PENDIENTE, la ventana funciona en
++ * modo de prueba: valida y muestra la confirmación, pero NO envía nada y lo dice.
++ */
++export const ENDPOINT_PREINSCRIPCION = 'PENDIENTE'
++
++/** Aviso de privacidad: borrador del paquete. Falta que lo apruebe la Oficina Jurídica. */
++export const AVISO_APROBADO = false
++
++export const textos = {
++  kicker: 'Preinscripción',
++  titulo: 'Preinscríbete',
++  entrada: 'Déjanos tus datos y te escribiremos con los pasos para pagar la inscripción.',
++  cerrar: 'Cerrar',
++  planLeyenda: 'Elige tu tarifa',
++  planAyuda: 'Puedes cambiarla aquí antes de enviar.',
++  periodo: { preventa: 'Preventa', regular: 'Tarifa regular' },
++  vinculoLeyenda: '¿Por qué aplicas a la tarifa de miembro?',
++  vinculo: { ieee: 'Soy miembro IEEE', unisimon: 'Soy de la Universidad Simón Bolívar' },
++  vinculoNota: 'La universidad o la Rama verificarán tu vínculo antes del pago.',
++  numeroIEEE: 'Número de membresía IEEE',
++  numeroIEEEAyuda: 'Son 8 o 9 dígitos. Lo encuentras en tu cuenta de ieee.org.',
++  participacionLeyenda: '¿Cómo vas a participar?',
++  participacion: { asistente: 'Asistir', ponente: 'Presentar un trabajo' },
++  participacionNota: 'Para postular un trabajo necesitas la inscripción pagada.',
++  datosLeyenda: 'Tus datos',
++  campos: {
++    nombre: 'Nombre completo',
++    tipoDocumento: 'Tipo de documento',
++    documento: 'Número de documento',
++    correo: 'Correo electrónico',
++    telefono: 'Celular o teléfono',
++    institucion: 'Universidad o empresa',
++    programa: 'Programa o cargo',
++  },
++  ayudas: {
++    correo: 'Ahí te llegan la confirmación y las instrucciones de pago.',
++    telefono: 'Con indicativo si no es de Colombia, por ejemplo +52 55 1234 5678.',
++  },
++  tiposDocumento: {
++    CC: 'Cédula de ciudadanía',
++    CE: 'Cédula de extranjería',
++    PA: 'Pasaporte',
++    PPT: 'Permiso por Protección Temporal',
++  },
++  mayorDeEdad: 'Soy mayor de 18 años.',
++  autorizaDatos:
++    'He leído el aviso de privacidad y autorizo el tratamiento de mis datos personales para las finalidades indicadas.',
++  noticias: 'Quiero recibir noticias del congreso y de futuras actividades de la Rama (opcional).',
++  avisoResumen: 'Leer el aviso de privacidad',
++  avisoPendiente: 'Texto en revisión por la Oficina Jurídica de la Universidad.',
++  aviso: [
++    'Al inscribirte o enviar un trabajo al I Congreso Internacional de Tecnologías Convergentes y Diseño Responsable para la Vida, la Salud y el Bienestar Humano, tus datos personales serán tratados por la Universidad Simón Bolívar (NIT 890.104.633-9, Carrera 59 No. 59-65, Barranquilla), de acuerdo con la Ley 1581 de 2012 y la Política de Tratamiento de Datos Personales de la Universidad.',
++    'Los usaremos para gestionar tu inscripción y tu pago, comunicarnos contigo sobre el congreso, evaluar los trabajos que envíes, emitir certificados y reportar el evento a IEEE. No tienes que responder preguntas sobre datos sensibles.',
++    'Tienes derecho a conocer, actualizar, rectificar y suprimir tus datos, a pedir prueba de tu autorización, a revocarla y a presentar quejas ante la Superintendencia de Industria y Comercio. Para ejercer estos derechos escribe a habeasdata@unisimon.edu.co.',
++  ],
++  obligatorio: 'obligatorio',
++  enviar: 'Enviar preinscripción',
++  enviando: 'Enviando…',
++  /** Nombre corto de cada campo en el resumen de errores. */
++  nombresCampo: {
++    vinculo: 'Tarifa de miembro',
++    numeroIEEE: 'Número de membresía IEEE',
++    nombre: 'Nombre completo',
++    documento: 'Número de documento',
++    correo: 'Correo electrónico',
++    telefono: 'Celular o teléfono',
++    institucion: 'Universidad o empresa',
++    programa: 'Programa o cargo',
++  },
++  resumenErrores: (n) => (n === 1 ? 'Revisa 1 campo antes de enviar:' : `Revisa ${n} campos antes de enviar:`),
++  errorEnvio: 'No pudimos enviar tu preinscripción. Revisa tu conexión e inténtalo de nuevo; tus datos siguen aquí.',
++  errores: {
++    requerido: 'Este campo es obligatorio.',
++    nombreCompleto: 'Escribe tu nombre y al menos un apellido.',
++    nombreLetras: 'Usa solo letras, espacios, guiones o apóstrofos.',
++    documentoCC: 'La cédula tiene de 5 a 10 números, sin letras.',
++    documentoOtro: 'Usa de 5 a 15 letras o números, sin espacios.',
++    correo: 'Escribe un correo válido, por ejemplo nombre@correo.com.',
++    telefono: 'Escribe un número de 7 a 15 dígitos.',
++    vinculo: 'Elige si eres miembro IEEE o de la Universidad Simón Bolívar.',
++    numeroIEEE: 'El número de membresía tiene 8 o 9 dígitos.',
++    mayorDeEdad: 'El congreso es para mayores de 18 años.',
++    autorizaDatos: 'Necesitamos tu autorización para tratar tus datos.',
++  },
++  listo: {
++    kicker: 'Preinscripción recibida',
++    titulo: '¡Listo, recibimos tu preinscripción!',
++    codigo: 'Tu código',
++    codigoAyuda: 'Guárdalo: te lo pediremos si escribes al equipo del congreso.',
++    resumen: 'Resumen',
++    nombre: 'Nombre',
++    correo: 'Correo',
++    plan: 'Tarifa',
++    valor: 'Valor a pagar',
++    participacion: 'Participación',
++    pasos: 'Qué sigue',
++    pasosLista: [
++      'Te escribiremos al correo con las instrucciones de pago. Los medios de pago se anunciarán pronto.',
++      'Tu inscripción queda completa cuando se confirme el pago.',
++      'El cobro lo hace la Universidad Simón Bolívar.',
++      'Si vas a presentar un trabajo, puedes postularlo cuando tengas la inscripción pagada.',
++    ],
++    modoPrueba:
++      'Modo de prueba: esta preinscripción no se envió a ningún lado, porque todavía falta definir a dónde llegan.',
++    otra: 'Hacer otra preinscripción',
++    cerrar: 'Cerrar',
++  },
++}
+diff --git a/frontend/src/lib/preinscripcion.js b/frontend/src/lib/preinscripcion.js
+new file mode 100644
+index 0000000..34b006e
+--- /dev/null
++++ b/frontend/src/lib/preinscripcion.js
+@@ -0,0 +1,129 @@
++// HU-18 a HU-21 · Reglas de la preinscripción, sin React, para poder probarlas.
++// Los campos salen de la política de datos del paquete (textos-legales_borrador.md):
++// nombre, documento, correo, teléfono, institución, programa o cargo y membresía IEEE.
++// Los errores son códigos; el texto de cada uno está en data/preinscripcion.js
++// (así la versión en inglés, HU-40, solo traduce los mensajes).
++
++export const TIPOS_DOCUMENTO = ['CC', 'CE', 'PA', 'PPT']
++
++/** Estado vacío del formulario. `plan` viene de la tarjeta de tarifa que se pulsó. */
++export function formularioVacio(plan = 'externo') {
++  return {
++    plan,
++    vinculo: '', // solo para plan 'miembro': 'ieee' o 'unisimon'
++    numeroIEEE: '',
++    participacion: 'asistente', // 'asistente' o 'ponente'
++    nombre: '',
++    tipoDocumento: 'CC',
++    documento: '',
++    correo: '',
++    telefono: '',
++    institucion: '',
++    programa: '',
++    mayorDeEdad: false,
++    autorizaDatos: false,
++    noticias: false,
++  }
++}
++
++const limpiar = (v) => String(v ?? '').trim()
++const soloDigitos = (v) => limpiar(v).replace(/\D/g, '')
++
++/** Valida un campo. Devuelve un código de error o '' si está bien. */
++export function validarCampo(campo, f) {
++  const v = limpiar(f[campo])
++  switch (campo) {
++    case 'nombre':
++      if (!v) return 'requerido'
++      if (v.split(/\s+/).length < 2) return 'nombreCompleto'
++      if (!/^[\p{L}][\p{L}' .-]*$/u.test(v)) return 'nombreLetras'
++      return ''
++    case 'documento':
++      if (!v) return 'requerido'
++      if (f.tipoDocumento === 'CC') return /^\d{5,10}$/.test(v.replace(/[.\s]/g, '')) ? '' : 'documentoCC'
++      return /^[A-Za-z0-9-]{5,15}$/.test(v) ? '' : 'documentoOtro'
++    case 'correo':
++      if (!v) return 'requerido'
++      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? '' : 'correo'
++    case 'telefono': {
++      if (!v) return 'requerido'
++      if (!/^\+?[\d\s()-]+$/.test(v)) return 'telefono'
++      const n = soloDigitos(v).length
++      return n >= 7 && n <= 15 ? '' : 'telefono'
++    }
++    case 'institucion':
++    case 'programa':
++      return v ? '' : 'requerido'
++    case 'vinculo':
++      if (f.plan !== 'miembro') return ''
++      return v === 'ieee' || v === 'unisimon' ? '' : 'vinculo'
++    case 'numeroIEEE':
++      if (f.plan !== 'miembro' || f.vinculo !== 'ieee') return ''
++      if (!v) return 'requerido'
++      return /^\d{8,9}$/.test(soloDigitos(v)) && soloDigitos(v) === v.replace(/\s/g, '') ? '' : 'numeroIEEE'
++    case 'mayorDeEdad':
++      return f.mayorDeEdad ? '' : 'mayorDeEdad'
++    case 'autorizaDatos':
++      return f.autorizaDatos ? '' : 'autorizaDatos'
++    default:
++      return ''
++  }
++}
++
++export const CAMPOS_VALIDADOS = [
++  'vinculo',
++  'numeroIEEE',
++  'nombre',
++  'documento',
++  'correo',
++  'telefono',
++  'institucion',
++  'programa',
++  'mayorDeEdad',
++  'autorizaDatos',
++]
++
++/** Valida todo. Devuelve { campo: código } solo con los campos que fallan. */
++export function validarFormulario(f) {
++  const errores = {}
++  for (const c of CAMPOS_VALIDADOS) {
++    const e = validarCampo(c, f)
++    if (e) errores[c] = e
++  }
++  return errores
++}
++
++/** HU-19. Cambia de plan sin perder lo escrito; borra lo que solo aplica al plan miembro. */
++export function cambiarPlan(f, plan) {
++  if (plan === f.plan) return f
++  return plan === 'miembro' ? { ...f, plan } : { ...f, plan, vinculo: '', numeroIEEE: '' }
++}
++
++/** Precio que se paga hoy: preventa hasta el fin de la preventa, después regular. */
++export function precioVigente(tarifa, ahora, inicioRegular) {
++  return ahora < inicioRegular
++    ? { periodo: 'preventa', valor: tarifa.preventa }
++    : { periodo: 'regular', valor: tarifa.regular }
++}
++
++/** Datos que se envían: sin espacios de más y con el documento sin puntos. */
++export function datosParaEnviar(f, ahora = new Date()) {
++  const d = {}
++  for (const [k, v] of Object.entries(f)) d[k] = typeof v === 'string' ? v.trim() : v
++  if (d.tipoDocumento === 'CC') d.documento = d.documento.replace(/[.\s]/g, '')
++  d.correo = d.correo.toLowerCase()
++  if (d.plan !== 'miembro') {
++    d.vinculo = ''
++    d.numeroIEEE = ''
++  }
++  d.fecha = ahora.toISOString()
++  return d
++}
++
++/** Código corto para que la persona tenga una referencia de su preinscripción. */
++export function codigoPreinscripcion(azar = Math.random) {
++  const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
++  let c = ''
++  for (let i = 0; i < 6; i++) c += letras[Math.floor(azar() * letras.length)]
++  return `TC27-${c}`
++}
+diff --git a/frontend/src/main.jsx b/frontend/src/main.jsx
+index 59f1d5e..25c8d4f 100644
+--- a/frontend/src/main.jsx
++++ b/frontend/src/main.jsx
+@@ -12,6 +12,7 @@ import './styles/capitulos.css'
+ import './styles/tarifas.css'
+ import './styles/faq.css'
+ import './styles/secciones.css'
++import './styles/preinscripcion.css'
+ import App from './App.jsx'
+ 
+ createRoot(document.getElementById('root')).render(
+diff --git a/frontend/src/styles/preinscripcion.css b/frontend/src/styles/preinscripcion.css
+new file mode 100644
+index 0000000..0d476cd
+--- /dev/null
++++ b/frontend/src/styles/preinscripcion.css
+@@ -0,0 +1,468 @@
++/* ──────────────────────────────────────────────
++   Ventana de preinscripción (HU-18 a HU-21)
++
++   <dialog> nativo con el mismo lenguaje del sitio: fondo navy, líneas finas,
++   etiquetas en mono y botones .btn. Variables de tokens.css.
++   ────────────────────────────────────────────── */
++.prein {
++  width: min(720px, calc(100vw - 2 * var(--frame)));
++  max-height: calc(100svh - 2 * var(--frame));
++  margin: auto;
++  padding: 0;
++  border: 1px solid var(--line-strong);
++  border-radius: var(--radius);
++  background: linear-gradient(180deg, var(--navy-900), var(--navy-950));
++  color: var(--ink-2);
++  overflow: auto;
++  overscroll-behavior: contain;
++}
++
++.prein::backdrop {
++  background: rgba(1, 5, 13, 0.78);
++  backdrop-filter: blur(4px);
++}
++
++.prein[open] {
++  animation: prein-entra 0.35s var(--ease-out);
++}
++
++@keyframes prein-entra {
++  from {
++    opacity: 0;
++    transform: translateY(16px);
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .prein[open] {
++    animation: none;
++  }
++}
++
++.prein__panel {
++  padding: clamp(1.25rem, 4vw, 2.5rem);
++  font: 400 1rem / 1.55 var(--font-sans);
++}
++
++.prein__head {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 1rem;
++  margin-bottom: 0.5rem;
++}
++
++.prein__kicker {
++  margin: 0;
++  font: 500 var(--fs-label) / 1 var(--font-mono);
++  letter-spacing: 0.24em;
++  text-transform: uppercase;
++  color: var(--cyan);
++}
++
++.prein__cerrar {
++  display: grid;
++  place-items: center;
++  width: 44px;
++  height: 44px;
++  border: 1px solid var(--line-strong);
++  border-radius: 2px;
++  background: transparent;
++  color: var(--ink);
++  font-size: 1.5rem;
++  line-height: 1;
++  cursor: pointer;
++}
++
++.prein__cerrar:hover {
++  border-color: var(--gold);
++  color: var(--gold);
++}
++
++.prein__titulo {
++  margin: 0 0 0.5rem;
++  font: 600 clamp(1.4rem, 1.1rem + 1.4vw, 2rem) / 1.15 var(--font-display);
++  color: var(--ink);
++}
++
++.prein__titulo:focus {
++  outline: none;
++}
++
++.prein__entrada {
++  margin: 0 0 1.5rem;
++}
++
++.prein__grupo {
++  margin: 0 0 1.5rem;
++  padding: 0;
++  border: 0;
++  min-width: 0;
++}
++
++.prein__grupo legend {
++  margin-bottom: 0.6rem;
++  padding: 0;
++  font: 600 1.05rem / 1.3 var(--font-sans);
++  color: var(--ink);
++}
++
++.prein__ayuda {
++  margin: 0.35rem 0 0;
++  font-size: 0.875rem;
++  color: var(--ink-3);
++}
++
++/* HU-19 · Tarifas como tarjetas de opción */
++.prein__planes {
++  display: grid;
++  gap: 0.75rem;
++  margin-top: 0.75rem;
++}
++
++@media (min-width: 34em) {
++  .prein__planes {
++    grid-template-columns: 1fr 1fr;
++  }
++}
++
++.prein__plan {
++  position: relative;
++  display: grid;
++  gap: 0.35rem;
++  padding: 1rem 1rem 1rem 2.75rem;
++  border: 1px solid var(--line-strong);
++  border-radius: 8px;
++  background: rgba(3, 12, 28, 0.6);
++  cursor: pointer;
++  transition: border-color 0.2s, background-color 0.2s;
++}
++
++.prein__plan input {
++  position: absolute;
++  top: 1.15rem;
++  left: 1rem;
++  width: 18px;
++  height: 18px;
++  margin: 0;
++  accent-color: var(--gold);
++}
++
++.prein__plan:has(input:checked) {
++  border-color: var(--gold);
++  background: rgba(253, 175, 29, 0.08);
++}
++
++.prein__plan:has(input:focus-visible) {
++  outline: 2px solid var(--gold);
++  outline-offset: 2px;
++}
++
++.prein__plan-nombre {
++  font-weight: 600;
++  color: var(--ink);
++}
++
++.prein__plan-precio {
++  font: 600 1.15rem / 1.2 var(--font-mono);
++  color: var(--gold-200);
++}
++
++.prein__plan-precio small {
++  font-size: 0.75rem;
++  font-weight: 500;
++  letter-spacing: 0.06em;
++  color: var(--ink-3);
++}
++
++/* Opciones de radio en línea (vínculo y participación) */
++.prein__opciones {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 0.5rem 1.5rem;
++}
++
++.prein__opcion {
++  display: inline-flex;
++  align-items: center;
++  gap: 0.6rem;
++  min-height: 44px;
++  color: var(--ink);
++  cursor: pointer;
++}
++
++.prein__opcion input,
++.prein__casilla input {
++  width: 18px;
++  height: 18px;
++  margin: 0;
++  flex: none;
++  accent-color: var(--gold);
++}
++
++/* Campos de texto */
++.prein__rejilla {
++  display: grid;
++  gap: 1rem;
++}
++
++@media (min-width: 34em) {
++  .prein__rejilla {
++    grid-template-columns: 1fr 1fr;
++  }
++
++  .prein__rejilla > :first-child {
++    grid-column: 1 / -1;
++  }
++}
++
++.prein__campo {
++  display: grid;
++  gap: 0.35rem;
++  align-content: start;
++  margin-top: 0.75rem;
++}
++
++.prein__rejilla .prein__campo {
++  margin-top: 0;
++}
++
++.prein__campo label {
++  font-size: 0.9rem;
++  font-weight: 500;
++  color: var(--ink);
++}
++
++.prein__req {
++  font-weight: 400;
++  color: var(--ink-3);
++}
++
++.prein__campo input,
++.prein__campo select {
++  width: 100%;
++  min-height: 46px;
++  padding: 0.6rem 0.8rem;
++  border: 1px solid var(--line-strong);
++  border-radius: 6px;
++  background: var(--navy-950);
++  color: var(--ink);
++  font: 400 1rem / 1.3 var(--font-sans);
++}
++
++.prein__campo input:focus-visible,
++.prein__campo select:focus-visible {
++  outline: 2px solid var(--gold);
++  outline-offset: 1px;
++  border-color: var(--gold);
++}
++
++.prein__campo--error input,
++.prein__campo--error select {
++  border-color: #ff8a80;
++}
++
++.prein__error {
++  display: flex;
++  gap: 0.4rem;
++  margin: 0.25rem 0 0;
++  font-size: 0.875rem;
++  font-weight: 500;
++  color: #ffb4ab;
++}
++
++.prein__error::before {
++  content: '!';
++  display: inline-grid;
++  place-items: center;
++  flex: none;
++  width: 1.1em;
++  height: 1.1em;
++  margin-top: 0.15em;
++  border-radius: 50%;
++  background: #ffb4ab;
++  color: var(--navy-950);
++  font-size: 0.75em;
++  font-weight: 700;
++}
++
++/* Resumen de errores (HU-20) */
++.prein__errores {
++  margin: 0 0 1.5rem;
++  padding: 1rem 1.25rem;
++  border: 1px solid #ff8a80;
++  border-left-width: 4px;
++  border-radius: 6px;
++  background: rgba(255, 138, 128, 0.08);
++  color: var(--ink);
++}
++
++.prein__errores:focus {
++  outline: 2px solid var(--gold);
++  outline-offset: 2px;
++}
++
++.prein__errores p {
++  margin: 0 0 0.4rem;
++  font-weight: 600;
++}
++
++.prein__errores ul {
++  margin: 0;
++  padding-left: 1.2rem;
++}
++
++.prein__errores a {
++  color: #ffb4ab;
++}
++
++/* Casillas legales */
++.prein__legal {
++  display: grid;
++  gap: 0.75rem;
++}
++
++.prein__casilla {
++  display: grid;
++  grid-template-columns: 18px 1fr;
++  gap: 0.25rem 0.75rem;
++  align-items: start;
++}
++
++.prein__casilla input {
++  margin-top: 0.2rem;
++}
++
++.prein__casilla label {
++  color: var(--ink);
++  cursor: pointer;
++}
++
++.prein__casilla > :not(input, label) {
++  grid-column: 2;
++}
++
++.prein__aviso {
++  font-size: 0.875rem;
++}
++
++.prein__aviso summary {
++  min-height: 32px;
++  color: var(--cyan-200);
++  cursor: pointer;
++}
++
++.prein__aviso p {
++  margin: 0.5rem 0 0;
++}
++
++/* Acciones */
++.prein__acciones {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 0.75rem 1.25rem;
++  margin-top: 0.5rem;
++}
++
++.prein__acciones .btn {
++  max-width: 100%;
++}
++
++.prein__acciones .btn[disabled] {
++  opacity: 0.6;
++  cursor: progress;
++}
++
++.prein__total {
++  margin: 0;
++  font: 500 0.9rem / 1.3 var(--font-mono);
++  color: var(--gold-200);
++}
++
++/* HU-21 · Confirmación */
++.prein__listo h3 {
++  margin: 1.5rem 0 0.5rem;
++  font: 600 1.05rem / 1.3 var(--font-sans);
++  color: var(--ink);
++}
++
++.prein__prueba {
++  display: block;
++  margin: 0.75rem 0 0;
++  padding: 0.6rem 0.8rem;
++}
++
++.prein__codigo {
++  display: grid;
++  gap: 0.25rem;
++  margin-top: 1.25rem;
++  padding: 1rem 1.25rem;
++  border: 1px solid var(--gold);
++  border-radius: 8px;
++  background: rgba(253, 175, 29, 0.08);
++}
++
++.prein__codigo span {
++  font: 500 var(--fs-label) / 1 var(--font-mono);
++  letter-spacing: 0.2em;
++  text-transform: uppercase;
++  color: var(--gold-200);
++}
++
++.prein__codigo strong {
++  font: 600 clamp(1.4rem, 1rem + 2vw, 2rem) / 1.2 var(--font-mono);
++  letter-spacing: 0.08em;
++  color: var(--ink);
++}
++
++.prein__codigo p {
++  margin: 0;
++  font-size: 0.875rem;
++}
++
++.prein__resumen {
++  display: grid;
++  grid-template-columns: max-content 1fr;
++  gap: 0.4rem 1.25rem;
++  margin: 0;
++}
++
++.prein__resumen dt {
++  color: var(--ink-3);
++}
++
++.prein__resumen dd {
++  margin: 0;
++  color: var(--ink);
++  overflow-wrap: anywhere;
++}
++
++.prein__pasos {
++  margin: 0 0 1.5rem;
++  padding-left: 1.2rem;
++}
++
++.prein__pasos li + li {
++  margin-top: 0.35rem;
++}
++
++/* Botón en cada tarjeta de tarifa */
++.tarifa__cta {
++  justify-content: space-between;
++  width: 100%;
++}
++
++@media (max-width: 35em) {
++  .prein__acciones .btn {
++    white-space: normal;
++  }
++
++  .prein__resumen {
++    grid-template-columns: 1fr;
++  }
++
++  .prein__resumen dd + dt {
++    margin-top: 0.5rem;
++  }
++}
+-- 
+2.43.0
+
