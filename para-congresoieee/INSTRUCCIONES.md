@@ -61,10 +61,7 @@ Luego abrir el pull request hacia `feat/hero-responsive` (o la rama que diga Lau
 
 ## Pendiente de acordar
 
-- **Fecha:** `congreso.js` dice 26 al 28 de agosto de 2027 (igual que el paquete
-  oficial). El equipo habló del 19 de agosto; si es así, se cambia `fechaISO`,
-  `fechaTexto`, `dias` y `cifras.dias` en `congreso.js` y todo el sitio se
-  actualiza.
+- **Fecha:** resuelto. El congreso es el 19 de agosto de 2027 (un día, 8:00 a. m.), ya cambiado en `congreso.js`.
 - **Menú (Adam/Laura):** los anclas de estas secciones son `#fechas`, `#reglas`,
   `#conferencistas`, `#sede` y `#avales`.
 - **Andrés:** su sección de guía para autores debe tener `id="guia-autores"`.
