@@ -32,7 +32,7 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 - HU-20: validación de cada campo al salir de él y al enviar. Arriba aparece un resumen de errores que recibe el foco; cada error queda enlazado a su campo para el lector de pantalla.
 - HU-21: pantalla de confirmación con un código `TC27-XXXXXX`, el resumen y los pasos que siguen.
 - Lógica en `lib/preinscripcion.js` (validación, cambio de plan, precio vigente) y textos en `data/preinscripcion.js`.
-- **Modo de prueba:** `ENDPOINT_PREINSCRIPCION = 'PENDIENTE'`. Mientras no se defina a dónde llegan, la ventana valida y confirma, pero no envía nada y lo dice en pantalla.
+- La ventana envía los datos al backend (`ENDPOINT_PREINSCRIPCION = '/api/preinscripciones'`, ver la parte de Wompi). Si se cambia por `'PENDIENTE'`, la ventana funciona sin backend en modo de prueba: valida y confirma, pero no envía nada y lo dice en pantalla.
 - El aviso de privacidad es el borrador del paquete y se muestra marcado «en revisión por la Oficina Jurídica».
 - Cambios en archivos de Adam: `Hero.jsx` y `Navbar.jsx` (los botones van a `#preinscripcion`), `Tarifas.jsx` («Preinscripción en línea · próximamente» pasa a ser el botón «Preinscribirme») y `App.jsx`.
 
@@ -59,6 +59,7 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 - Las preinscripciones se guardan en `backend/datos/preinscripciones.json`, que está fuera de git. **Para producción hay que pasarlas a una base de datos.**
 - Las llaves van en `backend/.env`, que no se sube a GitHub. El modelo de variables está en `backend/.env.example`.
 - Pruebas: `cd backend && npm test` (5).
+- **Probado con la cuenta sandbox del tesorero (Jimmy):** un pago aprobado de $95.000 con referencia `TC27-…-1` y tarjeta de prueba 4242.
 
 ## Cambios en archivos de Adam (Sprint 1, por la fecha nueva: 19 de agosto de 2027, un solo día)
 
@@ -86,7 +87,7 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 - HU-08: permiso de la Presidencia de la Rama para usar los logos, y el enlace de la Rama. En `data/congreso.js` hay un comentario que dice «no se usa el logo de IEEE ni el de ninguna sociedad»: confirmar si eso aplica también a la franja de avales.
 - HU-09: fecha de apertura de la convocatoria (sale «Por definir»).
 - HU-10: idioma y máximo de autores (Comité científico) y PDF de reglas. El formato para autores trae tres indicaciones para que el comité las confirme: versión anónima para la revisión doble ciego, aval de ética si hay datos de personas e imágenes de al menos 300 ppp.
-- Wompi: llaves de sandbox de la cuenta de comercio que vaya a cobrar (la Universidad), URL de eventos (webhook) cuando el backend esté publicado, y base de datos en lugar del archivo JSON. Revisar con Laura que el backend le sirva así.
+- Wompi: la cuenta es la del tesorero de la Rama (Jimmy). Antes de cobrar de verdad, la Presidencia de la Rama debe confirmar que el dinero llega a esa cuenta, y hay que cambiar los textos que dicen «el cobro lo hace la Universidad Simón Bolívar» (también en el aviso de privacidad). Falta además la URL de eventos (webhook) cuando el backend esté publicado, una base de datos en lugar del archivo JSON y regenerar las llaves de prueba. Revisar con Laura que el backend le sirva así.
 - HU-18 a HU-21: que Jurídica apruebe el aviso de privacidad.
 - HU-40: revisar la traducción con alguien del comité. El logo del menú y el formato para autores siguen en español.
 - Sede: el mapa busca «Universidad Simón Bolívar Sede 3, Barranquilla». Con la dirección marcaba el Teatro José Consuegra Higgins.
