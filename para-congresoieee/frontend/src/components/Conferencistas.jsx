@@ -54,11 +54,17 @@ function Ponente({ c }) {
 export default function Conferencistas() {
   return (
     <Seccion id="conferencistas" etiqueta="Ponentes" titulo="Conferencistas invitados">
-      <div className="ponentes">
-        {conferencistas.map((c) => (
-          <Ponente key={c.id} c={c} />
-        ))}
-      </div>
+      {conferencistas.length === 0 ? (
+        <HudFrame className="ponentes__pronto">
+          <p className="ponentes__pronto-texto">Próximamente anunciaremos a los conferencistas invitados.</p>
+        </HudFrame>
+      ) : (
+        <div className="ponentes">
+          {conferencistas.map((c) => (
+            <Ponente key={c.id} c={c} />
+          ))}
+        </div>
+      )}
     </Seccion>
   )
 }

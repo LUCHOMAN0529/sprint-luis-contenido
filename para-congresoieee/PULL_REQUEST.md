@@ -31,7 +31,7 @@ Las cinco secciones del Sprint 1 de Luis, debajo del hero:
 Verificado: `npm run build` sin errores; sin scroll horizontal de 320 a 1920 px; botones y enlaces de 44 px o más; contraste mínimo 4,8:1.
 
 ## Pendiente (no bloquea)
-- HU-07: ponentes confirmados (nombres, fotos, biografías).
+- HU-07: la lista de ponentes está vacía a propósito y la sección muestra «Próximamente»; se llena el próximo mes.
 - HU-08: logos y permiso de uso.
 - HU-09: fecha de apertura de la convocatoria.
 - HU-10: idioma, máximo de autores y PDF.

@@ -17,18 +17,17 @@
  * @property {string} [foto]
  */
 
-/** @type {Conferencista[]} */
-export const conferencistas = [
-  {
-    id: 'ejemplo-1',
-    nombre: 'PENDIENTE: ponente por confirmar',
-    cargo: 'PENDIENTE: cargo',
-    institucion: 'PENDIENTE: institución',
-    pais: 'PENDIENTE',
-    tema: 'PENDIENTE: título de la conferencia',
-    biografia: 'PENDIENTE: biografía corta, máximo 80 palabras.',
-  },
-]
+/**
+ * Lista vacía a propósito: los ponentes llegan el próximo mes. Mientras esté vacía,
+ * la sección muestra «Próximamente». Ejemplo de cómo se agrega uno:
+ *
+ *   { id: 'apellido-nombre', nombre: 'Nombre Apellido', cargo: 'Cargo',
+ *     institucion: 'Institución', pais: 'País', tema: 'Título de la conferencia',
+ *     biografia: 'Máximo 80 palabras.', foto: fotoImportada },
+ *
+ * @type {Conferencista[]}
+ */
+export const conferencistas = []
 
 export const MAX_PALABRAS_BIO = 80
 

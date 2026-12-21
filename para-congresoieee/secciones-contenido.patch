@@ -1,4 +1,4 @@
-From 38bd6c874ea2cae6c1dd1b04dd332d806602c642 Mon Sep 17 00:00:00 2001
+From 2a86c67801b6a6947515b44f0688d6fe82c993cf Mon Sep 17 00:00:00 2001
 From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 17:06:00 +0000
 Subject: [PATCH] feat(contenido): secciones HU-06 a HU-10 (sede,
@@ -16,24 +16,24 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
 ---
  frontend/README.md                         |   9 +-
- frontend/pruebas/datos-sprint1.test.js     |  72 +++++
+ frontend/pruebas/datos-sprint1.test.js     |  72 ++++
  frontend/src/App.jsx                       |  10 +
  frontend/src/components/Avales.jsx         |  46 +++
- frontend/src/components/Conferencistas.jsx |  64 ++++
+ frontend/src/components/Conferencistas.jsx |  70 ++++
  frontend/src/components/FechasClave.jsx    |  29 ++
  frontend/src/components/Pendiente.jsx      |  13 +
  frontend/src/components/Reglas.jsx         |  46 +++
  frontend/src/components/Seccion.jsx        |  15 +
  frontend/src/components/Sede.jsx           |  87 +++++
  frontend/src/data/avales.js                |  50 +++
- frontend/src/data/conferencistas.js        |  38 +++
- frontend/src/data/fechas.js                | 110 +++++++
+ frontend/src/data/conferencistas.js        |  37 ++
+ frontend/src/data/fechas.js                | 110 ++++++
  frontend/src/data/pendiente.js             |   8 +
  frontend/src/data/reglas.js                |  42 +++
- frontend/src/data/sede.js                  |  37 +++
+ frontend/src/data/sede.js                  |  37 ++
  frontend/src/main.jsx                      |   1 +
- frontend/src/styles/secciones.css          | 360 +++++++++++++++++++++
- 18 files changed, 1035 insertions(+), 2 deletions(-)
+ frontend/src/styles/secciones.css          | 377 +++++++++++++++++++++
+ 18 files changed, 1057 insertions(+), 2 deletions(-)
  create mode 100644 frontend/pruebas/datos-sprint1.test.js
  create mode 100644 frontend/src/components/Avales.jsx
  create mode 100644 frontend/src/components/Conferencistas.jsx
@@ -235,10 +235,10 @@ index 0000000..49eb864
 +}
 diff --git a/frontend/src/components/Conferencistas.jsx b/frontend/src/components/Conferencistas.jsx
 new file mode 100644
-index 0000000..2a70558
+index 0000000..d34766a
 --- /dev/null
 +++ b/frontend/src/components/Conferencistas.jsx
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,70 @@
 +import { useState } from 'react'
 +import { conferencistas } from '../data/conferencistas.js'
 +import HudFrame from './HudFrame.jsx'
@@ -295,11 +295,17 @@ index 0000000..2a70558
 +export default function Conferencistas() {
 +  return (
 +    <Seccion id="conferencistas" etiqueta="Ponentes" titulo="Conferencistas invitados">
-+      <div className="ponentes">
-+        {conferencistas.map((c) => (
-+          <Ponente key={c.id} c={c} />
-+        ))}
-+      </div>
++      {conferencistas.length === 0 ? (
++        <HudFrame className="ponentes__pronto">
++          <p className="ponentes__pronto-texto">Próximamente anunciaremos a los conferencistas invitados.</p>
++        </HudFrame>
++      ) : (
++        <div className="ponentes">
++          {conferencistas.map((c) => (
++            <Ponente key={c.id} c={c} />
++          ))}
++        </div>
++      )}
 +    </Seccion>
 +  )
 +}
@@ -581,10 +587,10 @@ index 0000000..8ab3804
 +}
 diff --git a/frontend/src/data/conferencistas.js b/frontend/src/data/conferencistas.js
 new file mode 100644
-index 0000000..e533411
+index 0000000..b37228a
 --- /dev/null
 +++ b/frontend/src/data/conferencistas.js
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,37 @@
 +// HU-07 Conferencistas invitados. Para agregar uno, añade un objeto a la lista;
 +// no hay que tocar el componente. Foto: archivo en src/assets/conferencistas/
 +// importado arriba, o una URL. Sin foto se muestra una silueta.
@@ -604,18 +610,17 @@ index 0000000..e533411
 + * @property {string} [foto]
 + */
 +
-+/** @type {Conferencista[]} */
-+export const conferencistas = [
-+  {
-+    id: 'ejemplo-1',
-+    nombre: 'PENDIENTE: ponente por confirmar',
-+    cargo: 'PENDIENTE: cargo',
-+    institucion: 'PENDIENTE: institución',
-+    pais: 'PENDIENTE',
-+    tema: 'PENDIENTE: título de la conferencia',
-+    biografia: 'PENDIENTE: biografía corta, máximo 80 palabras.',
-+  },
-+]
++/**
++ * Lista vacía a propósito: los ponentes llegan el próximo mes. Mientras esté vacía,
++ * la sección muestra «Próximamente». Ejemplo de cómo se agrega uno:
++ *
++ *   { id: 'apellido-nombre', nombre: 'Nombre Apellido', cargo: 'Cargo',
++ *     institucion: 'Institución', pais: 'País', tema: 'Título de la conferencia',
++ *     biografia: 'Máximo 80 palabras.', foto: fotoImportada },
++ *
++ * @type {Conferencista[]}
++ */
++export const conferencistas = []
 +
 +export const MAX_PALABRAS_BIO = 80
 +
@@ -858,10 +863,10 @@ index dd39e9e..a5eb583 100644
  createRoot(document.getElementById('root')).render(
 diff --git a/frontend/src/styles/secciones.css b/frontend/src/styles/secciones.css
 new file mode 100644
-index 0000000..4b89362
+index 0000000..a4028dd
 --- /dev/null
 +++ b/frontend/src/styles/secciones.css
-@@ -0,0 +1,360 @@
+@@ -0,0 +1,377 @@
 +/* ──────────────────────────────────────────────
 +   Secciones de contenido (HU-06 a HU-10)
 +
@@ -1053,6 +1058,23 @@ index 0000000..4b89362
 +  display: grid;
 +  gap: 1.5rem;
 +  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
++}
++
++.ponentes__pronto {
++  max-width: 640px;
++  padding: 2rem 1.75rem;
++  background: linear-gradient(180deg, rgba(6, 139, 203, 0.1), rgba(6, 139, 203, 0.02));
++}
++
++.ponentes__pronto p {
++  margin: 0;
++}
++
++.ponentes__pronto-texto {
++  font-family: var(--font-display);
++  font-weight: 600;
++  font-size: clamp(1.05rem, 0.95rem + 0.5vw, 1.35rem);
++  color: var(--ink);
 +}
 +
 +.ponente {
