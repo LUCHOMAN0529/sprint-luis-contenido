@@ -1,7 +1,7 @@
 # Sprint 1 de Luis: HU-06 a HU-10
 
 Componentes React (Vite + TypeScript) para el repositorio CongresoIEEE.
-Compilan con `npm run build`, pasan `eslint` y 9 pruebas automáticas.
+Compilan con `npm run build`, pasan `eslint` y 10 pruebas automáticas.
 Datos cargados del Paquete Webmasters oficial (versión del 28 de noviembre de 2026).
 
 ## Qué trae

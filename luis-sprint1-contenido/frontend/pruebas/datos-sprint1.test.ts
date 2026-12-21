@@ -1,6 +1,6 @@
 // Pruebas de HU-09. Ejecutar con: npx vitest run pruebas
 import { describe, expect, it } from 'vitest'
-import { calcularEstados, formatearFecha, type FechaClave } from '../src/data/fechas'
+import { calcularEstados, formatearFecha, formatearRango, type FechaClave } from '../src/data/fechas'
 import { contarPalabras } from '../src/data/conferencistas'
 import { esPendiente } from '../src/data/pendiente'
 
@@ -29,6 +29,11 @@ describe('calcularEstados', () => {
 describe('formatearFecha', () => {
   it('formatea en español', () => {
     expect(formatearFecha('2027-06-16')).toBe('16 de junio de 2027')
+  })
+  it('junta un rango del mismo mes', () => {
+    expect(formatearRango('2027-06-16', '2027-06-18')).toBe('16 al 18 de junio de 2027')
+    expect(formatearRango('2027-06-30', '2027-07-02')).toBe('30 de junio de 2027 al 2 de julio de 2027')
+    expect(formatearRango('2027-05-01')).toBe('1 de mayo de 2027')
   })
   it('muestra Por definir si falta la fecha', () => {
     expect(formatearFecha('PENDIENTE')).toBe('Por definir')

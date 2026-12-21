@@ -72,6 +72,18 @@ export function calcularEstados(lista: FechaClave[], hoy: string): Record<string
   return estados
 }
 
+/**
+ * Rango legible: '2027-06-16' a '2027-06-18' → '16 al 18 de junio de 2027'.
+ * Si cambian el mes o el año se escribe completo cada extremo.
+ */
+export function formatearRango(inicio: string, fin?: string, idioma = 'es-CO'): string {
+  if (!fin || fin === inicio || !ES_FECHA.test(inicio) || !ES_FECHA.test(fin)) return formatearFecha(inicio, idioma)
+  const [ai, mi, di] = inicio.split('-').map(Number)
+  const [af, mf] = fin.split('-').map(Number)
+  if (ai === af && mi === mf) return `${di} al ${formatearFecha(fin, idioma)}`
+  return `${formatearFecha(inicio, idioma)} al ${formatearFecha(fin, idioma)}`
+}
+
 /** '2027-06-16' → '16 de junio de 2027'. */
 export function formatearFecha(iso: string, idioma = 'es-CO'): string {
   if (!ES_FECHA.test(iso)) return 'Por definir'

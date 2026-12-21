@@ -1,4 +1,4 @@
-import { fechasClave, calcularEstados, formatearFecha, hoyEnColombia } from '../../data/fechas'
+import { fechasClave, calcularEstados, formatearRango, hoyEnColombia } from '../../data/fechas'
 import '../secciones.css'
 import s from './FechasClave.module.css'
 
@@ -7,7 +7,7 @@ type Props = {
   hoy?: string
 }
 
-const ETIQUETA = { vencida: 'Cerrada', proxima: 'Próxima', futura: '', pendiente: 'Por definir' } as const
+const ETIQUETA = { vencida: 'Cerrada', proxima: 'Próxima', futura: '', pendiente: '' } as const
 
 export default function FechasClave({ hoy = hoyEnColombia() }: Props) {
   const estados = calcularEstados(fechasClave, hoy)
@@ -21,8 +21,7 @@ export default function FechasClave({ hoy = hoyEnColombia() }: Props) {
             <li key={f.id} className={`${s.item} ${s[estado]}`} aria-current={estado === 'proxima' ? 'step' : undefined}>
               <span className={s.titulo}>{f.titulo}</span>
               <span className={s.fecha}>
-                {formatearFecha(f.fecha)}
-                {f.fechaFin && f.fechaFin !== f.fecha && f.fecha !== 'PENDIENTE' ? ` al ${formatearFecha(f.fechaFin)}` : ''}
+                {formatearRango(f.fecha, f.fechaFin)}
               </span>
               {ETIQUETA[estado] && <span className={s.etiqueta}>{ETIQUETA[estado]}</span>}
             </li>
