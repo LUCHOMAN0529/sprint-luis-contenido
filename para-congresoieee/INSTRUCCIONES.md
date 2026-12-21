@@ -3,8 +3,9 @@
 Hecha sobre `feat/hero-responsive` con la misma organización y estilo del código
 del hero: componentes en `src/components/`, estilos BEM en `src/styles/secciones.css`
 (cargado en `main.jsx`), `HudFrame`, botones `.btn` e iconos del equipo.
-Solo agrega archivos y cambia 3: `App.jsx` (imports y las 5 secciones debajo de
-`<Hero />`), `main.jsx` (una línea: el CSS) y `README.md` (la estructura).
+Agrega archivos y cambia: `App.jsx` (imports y las 5 secciones debajo de
+`<Hero />`), `main.jsx` (una línea: el CSS), `README.md` (la estructura),
+`data/congreso.js` (fecha: 19 de agosto), `Hero.jsx` («1 día») e `index.html` (meta description).
 No cambia `package.json`, `tokens.css`, `hero.css` ni `nav.css`.
 
 ![Página completa](captura-pagina-completa.png)

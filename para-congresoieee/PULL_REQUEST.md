@@ -2,7 +2,7 @@
 
 **Título:**
 
-feat(contenido): secciones HU-06 a HU-10 (sede, conferencistas, avales, fechas, reglas)
+feat(contenido): secciones HU-06 a HU-10 y fecha del congreso: 19 de agosto de 2027
 
 **Descripción:**
 
@@ -16,6 +16,13 @@ Las cinco secciones del Sprint 1 de Luis, debajo del hero:
 | HU-07 Conferencistas invitados | `components/Conferencistas.jsx` | `data/conferencistas.js` |
 | HU-06 Sede y cómo llegar | `components/Sede.jsx` | `data/sede.js` |
 | HU-08 Avales y aliados | `components/Avales.jsx` | `data/avales.js` |
+
+## Cambio de fecha (afecta al hero)
+El congreso queda el **jueves 19 de agosto de 2027**, un solo día, inauguración **8:00 a. m.** (confirmado por el equipo). Se cambió solo en `data/congreso.js` (`fechaISO`, `fechaTexto`, `dias`, `inauguracion`, `cifras.dias`), así se actualizan el hero, la cuenta regresiva y Fechas clave. Además:
+- `Hero.jsx`: «1 día» en singular (antes decía «N días»).
+- `index.html`: la meta description con la fecha nueva.
+
+Ojo: las piezas del paquete con fecha (logos «con-fecha», imagen para compartir, banners) dicen 26–28 de agosto; el sitio usa los logos «sin-fecha», así que no se ven. La tarifa tardía del paquete va «hasta el 25 de agosto»: revisar con la fecha nueva (HU-16/17).
 
 ## Cómo está hecho
 - Misma estructura y estilo que el hero: componentes en `src/components/`, estilos BEM en `src/styles/secciones.css` (cargado en `main.jsx`), `HudFrame`, botones `.btn` e `ArrowIcon`.

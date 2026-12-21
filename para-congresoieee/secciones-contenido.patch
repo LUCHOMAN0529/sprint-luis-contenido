@@ -1,14 +1,17 @@
-From 2a86c67801b6a6947515b44f0688d6fe82c993cf Mon Sep 17 00:00:00 2001
+From 8b579043aada18ea21e07870066d340f63813a7a Mon Sep 17 00:00:00 2001
 From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 17:06:00 +0000
-Subject: [PATCH] feat(contenido): secciones HU-06 a HU-10 (sede,
- conferencistas, avales, fechas, reglas)
+Subject: [PATCH] feat(contenido): secciones HU-06 a HU-10 y fecha del
+ congreso: 19 de agosto de 2027
 
 - Componentes en src/components/ (FechasClave, Reglas, Conferencistas, Sede,
   Avales, mas Seccion y Pendiente), con HudFrame, .btn e iconos del hero
 - Estilos en src/styles/secciones.css (BEM, variables de tokens.css), cargado en main.jsx
 - Datos en src/data/; lo que falta dice PENDIENTE y se ve resaltado
 - Fechas clave toma el congreso de congreso.js (misma fecha que la cuenta regresiva)
+- congreso.js: el congreso es el jueves 19 de agosto de 2027, un dia, inauguracion
+  8:00 a. m. (confirmado por el equipo); Hero.jsx dice "1 dia" en singular;
+  meta description de index.html con la fecha nueva
 - App.jsx: imports y las 5 secciones despues de <Hero />; README con la estructura
 - pruebas/: 10 pruebas (npx -y -p vitest vitest run pruebas), sin cambiar package.json
 
@@ -16,24 +19,27 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
 ---
  frontend/README.md                         |   9 +-
+ frontend/index.html                        |   2 +-
  frontend/pruebas/datos-sprint1.test.js     |  72 ++++
  frontend/src/App.jsx                       |  10 +
  frontend/src/components/Avales.jsx         |  46 +++
  frontend/src/components/Conferencistas.jsx |  70 ++++
  frontend/src/components/FechasClave.jsx    |  29 ++
+ frontend/src/components/Hero.jsx           |   2 +-
  frontend/src/components/Pendiente.jsx      |  13 +
  frontend/src/components/Reglas.jsx         |  46 +++
  frontend/src/components/Seccion.jsx        |  15 +
  frontend/src/components/Sede.jsx           |  87 +++++
  frontend/src/data/avales.js                |  50 +++
  frontend/src/data/conferencistas.js        |  37 ++
+ frontend/src/data/congreso.js              |  13 +-
  frontend/src/data/fechas.js                | 110 ++++++
  frontend/src/data/pendiente.js             |   8 +
  frontend/src/data/reglas.js                |  42 +++
  frontend/src/data/sede.js                  |  37 ++
  frontend/src/main.jsx                      |   1 +
  frontend/src/styles/secciones.css          | 377 +++++++++++++++++++++
- 18 files changed, 1057 insertions(+), 2 deletions(-)
+ 21 files changed, 1066 insertions(+), 10 deletions(-)
  create mode 100644 frontend/pruebas/datos-sprint1.test.js
  create mode 100644 frontend/src/components/Avales.jsx
  create mode 100644 frontend/src/components/Conferencistas.jsx
@@ -76,6 +82,19 @@ index 85cb29a..9cda7fb 100644
 +pruebas/datos-sprint1.test.js  ← npx -y -p vitest vitest run pruebas
  public/brand/               ← logos oficiales (copias sin modificar)
  ```
+diff --git a/frontend/index.html b/frontend/index.html
+index dba6b11..aa020ca 100644
+--- a/frontend/index.html
++++ b/frontend/index.html
+@@ -4,7 +4,7 @@
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+     <meta name="theme-color" content="#030c1c" />
+-    <meta name="description" content="I Congreso Internacional Tecnologías Convergentes y Diseño Responsable para la Vida, la Salud y el Bienestar Humano. 26 al 28 de agosto de 2027, Barranquilla, Colombia." />
++    <meta name="description" content="I Congreso Internacional Tecnologías Convergentes y Diseño Responsable para la Vida, la Salud y el Bienestar Humano. 19 de agosto de 2027, Barranquilla, Colombia." />
+     <link rel="icon" type="image/svg+xml" href="/brand/icono-congreso-2027.svg" />
+     <link rel="preload" as="image" href="/brand/icono-congreso-2027-blanco.svg" />
+     <title>Tecnologías Convergentes 2027 · I Congreso Internacional</title>
 diff --git a/frontend/pruebas/datos-sprint1.test.js b/frontend/pruebas/datos-sprint1.test.js
 new file mode 100644
 index 0000000..96726c6
@@ -344,6 +363,19 @@ index 0000000..8af83c1
 +    </Seccion>
 +  )
 +}
+diff --git a/frontend/src/components/Hero.jsx b/frontend/src/components/Hero.jsx
+index 9c24d43..5ab2ae0 100644
+--- a/frontend/src/components/Hero.jsx
++++ b/frontend/src/components/Hero.jsx
+@@ -102,7 +102,7 @@ export default function Hero() {
+           icon={<GlobeIcon />}
+           label="1.ª ed."
+           lines={[
+-            `${congreso.cifras.dias} días · ${congreso.cifras.capitulos} capítulos.`,
++            `${congreso.cifras.dias} ${congreso.cifras.dias === 1 ? 'día' : 'días'} · ${congreso.cifras.capitulos} capítulos.`,
+             'Memorias con ISBN + DOI.',
+             'Pregrado y posgrado.',
+           ]}
 diff --git a/frontend/src/components/Pendiente.jsx b/frontend/src/components/Pendiente.jsx
 new file mode 100644
 index 0000000..cf303f3
@@ -628,6 +660,36 @@ index 0000000..b37228a
 +export function contarPalabras(texto) {
 +  return texto.trim().split(/\s+/).filter(Boolean).length
 +}
+diff --git a/frontend/src/data/congreso.js b/frontend/src/data/congreso.js
+index 4bf6c78..f6ca5b6 100644
+--- a/frontend/src/data/congreso.js
++++ b/frontend/src/data/congreso.js
+@@ -7,18 +7,19 @@ export const congreso = {
+   nombre: 'Tecnologías Convergentes',
+   subtitulo: 'y Diseño Responsable para la Vida, la Salud y el Bienestar Humano',
+ 
+-  // Inauguración: jueves 26 de agosto de 2027, 8:30 a. m., hora de Colombia (UTC−5)
+-  fechaISO: '2027-08-26T08:30:00-05:00',
+-  fechaTexto: '26 al 28 de agosto de 2027',
+-  dias: 'Jue 26 · Vie 27 · Sáb 28',
+-  inauguracion: '8:30 a. m.',
++  // Inauguración: jueves 19 de agosto de 2027, 8:00 a. m., hora de Colombia (UTC−5).
++  // Un solo día, confirmado por el equipo el 21 dic 2026 (el paquete del 4 dic decía 26 al 28).
++  fechaISO: '2027-08-19T08:00:00-05:00',
++  fechaTexto: '19 de agosto de 2027',
++  dias: 'Jueves 19',
++  inauguracion: '8:00 a. m.',
+ 
+   ciudad: 'Barranquilla, Colombia',
+   sede: 'Universidad Simón Bolívar',
+   coordenadas: '10°59′N · 74°48′W',
+ 
+   pilares: ['Salud, vida y bienestar', 'Convergencia tecnológica', 'Diseño ético y responsable'],
+-  cifras: { dias: 3, capitulos: 8, profesores: 10 },
++  cifras: { dias: 1, capitulos: 8, profesores: 10 },
+ }
+ 
+ export const navLinks = [
 diff --git a/frontend/src/data/fechas.js b/frontend/src/data/fechas.js
 new file mode 100644
 index 0000000..b454ba1
