@@ -1,0 +1,1277 @@
+From 7f9f6eaaa94a4ef317206d677b0be75baa74810c Mon Sep 17 00:00:00 2001
+From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 19:18:05 +0000
+Subject: [PATCH] =?UTF-8?q?feat(pago):=20pago=20de=20la=20inscripci=C3=B3n?=
+ =?UTF-8?q?=20con=20Wompi=20en=20modo=20sandbox?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Formulario con los datos del pagador en el formato de Wompi (customerData):
+  indicativo aparte del teléfono y tipos de documento CC, CE, PP, DNI y OTHER.
+- Backend (Express, backend/src/):
+  - POST /api/preinscripciones: valida con las mismas reglas de la página y da el código.
+  - POST /api/preinscripciones/:codigo/pago: monto, referencia única por intento y
+    firma de integridad (SHA256). El secreto se queda en el servidor.
+  - POST /api/preinscripciones/:codigo/verificar: consulta la transacción en Wompi y
+    revisa que referencia y monto coincidan.
+  - POST /api/wompi/eventos: webhook con verificación del checksum.
+  - Precio y reglas se leen de frontend/src (no se repiten). Con llaves que no son de
+    sandbox el servidor no arranca.
+- Ventana: botón «Pagar con Wompi» en la confirmación, aviso de modo de pruebas con
+  las tarjetas de prueba, resultado del pago y reintento. Textos en español e inglés.
+- Vite pasa /api al backend en desarrollo.
+- Pruebas: backend (npm test, 5) y frontend (30).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
+---
+ backend/.env.example                       |  14 ++
+ backend/.gitignore                         |   4 +
+ backend/package.json                       |   6 +-
+ backend/pruebas/wompi.test.js              | 177 +++++++++++++++++++++
+ backend/src/almacen.js                     |  32 ++++
+ backend/src/app.js                         | 165 +++++++++++++++++++
+ backend/src/servidor.js                    |  26 +++
+ backend/src/wompi.js                       |  74 +++++++++
+ frontend/pruebas/preinscripcion.test.js    |  29 +++-
+ frontend/src/components/Preinscripcion.jsx | 147 +++++++++++++++--
+ frontend/src/data/en/preinscripcion.js     |  41 +++--
+ frontend/src/data/preinscripcion.js        |  52 ++++--
+ frontend/src/i18n/contenido.js             |   1 +
+ frontend/src/lib/preinscripcion.js         |  33 +++-
+ frontend/src/styles/preinscripcion.css     |  42 ++++-
+ frontend/vite.config.js                    |   3 +-
+ 16 files changed, 804 insertions(+), 42 deletions(-)
+ create mode 100644 backend/.env.example
+ create mode 100644 backend/.gitignore
+ create mode 100644 backend/pruebas/wompi.test.js
+ create mode 100644 backend/src/almacen.js
+ create mode 100644 backend/src/app.js
+ create mode 100644 backend/src/servidor.js
+ create mode 100644 backend/src/wompi.js
+
+diff --git a/backend/.env.example b/backend/.env.example
+new file mode 100644
+index 0000000..d486021
+--- /dev/null
++++ b/backend/.env.example
+@@ -0,0 +1,14 @@
++# Copia este archivo como .env (en esta misma carpeta) y pon las llaves de Wompi.
++# El archivo .env NO se sube a GitHub: tiene secretos.
++#
++# Llaves: dashboard de comercios de Wompi > Desarrolladores (comercios.wompi.co).
++# En modo sandbox (pruebas) las llaves empiezan por pub_test_, test_integrity_ y test_events_.
++# Con otras llaves el servidor no arranca: así no se cobra dinero real por error.
++
++WOMPI_MODO=sandbox
++WOMPI_LLAVE_PUBLICA=pub_test_
++WOMPI_SECRETO_INTEGRIDAD=test_integrity_
++WOMPI_SECRETO_EVENTOS=test_events_
++
++PUERTO=3000
++ORIGEN_FRONTEND=http://localhost:5173
+diff --git a/backend/.gitignore b/backend/.gitignore
+new file mode 100644
+index 0000000..b883899
+--- /dev/null
++++ b/backend/.gitignore
+@@ -0,0 +1,4 @@
++# Secretos de Wompi y datos de prueba: nunca a GitHub
++.env
++datos/
++node_modules/
+diff --git a/backend/package.json b/backend/package.json
+index 8f3efc3..24c4be1 100644
+--- a/backend/package.json
++++ b/backend/package.json
+@@ -2,9 +2,11 @@
+   "name": "backend",
+   "version": "1.0.0",
+   "description": "",
+-  "main": "index.js",
++  "main": "src/servidor.js",
+   "scripts": {
+-    "test": "echo \"Error: no test specified\" && exit 1"
++    "dev": "nodemon src/servidor.js",
++    "start": "node src/servidor.js",
++    "test": "node --test pruebas/wompi.test.js"
+   },
+   "keywords": [],
+   "author": "",
+diff --git a/backend/pruebas/wompi.test.js b/backend/pruebas/wompi.test.js
+new file mode 100644
+index 0000000..c05ca64
+--- /dev/null
++++ b/backend/pruebas/wompi.test.js
+@@ -0,0 +1,177 @@
++// Pruebas del pago con Wompi. Correr con: npm test (desde backend/).
++const { test } = require('node:test')
++const assert = require('node:assert/strict')
++const { configurarWompi, firmaIntegridad, eventoValido, sha256 } = require('../src/wompi.js')
++const { crearApp } = require('../src/app.js')
++const { crearAlmacen } = require('../src/almacen.js')
++
++const LLAVES = {
++  WOMPI_LLAVE_PUBLICA: 'pub_test_abc',
++  WOMPI_SECRETO_INTEGRIDAD: 'test_integrity_xyz',
++  WOMPI_SECRETO_EVENTOS: 'test_events_123',
++}
++
++test('firma de integridad: el ejemplo de la documentación de Wompi', () => {
++  const firma = firmaIntegridad({
++    referencia: 'sk8-438k4-xmxm392-sn2m',
++    montoEnCentavos: 2490000,
++    secreto: 'prod_integrity_Z5mMke9x0k8gpErbDqwrJXMqsI6SFli6',
++  })
++  assert.equal(firma, '37c8407747e595535433ef8f6a811d853cd943046624a0ec04662b17bbf33bf5')
++})
++
++test('modo sandbox: solo acepta llaves de prueba', () => {
++  assert.equal(configurarWompi({}), null)
++  assert.equal(configurarWompi(LLAVES).sandbox, true)
++  assert.equal(configurarWompi(LLAVES).api, 'https://sandbox.wompi.co/v1')
++  assert.throws(() => configurarWompi({ ...LLAVES, WOMPI_LLAVE_PUBLICA: 'pub_prod_abc' }), /pub_test_/)
++  assert.throws(() => configurarWompi({ ...LLAVES, WOMPI_MODO: 'produccion' }), /pub_prod_/)
++})
++
++/** Evento firmado como lo firma Wompi. */
++function evento(tx, secreto = LLAVES.WOMPI_SECRETO_EVENTOS) {
++  const timestamp = 1530291411
++  const checksum = sha256(`${tx.id}${tx.status}${tx.amount_in_cents}${timestamp}${secreto}`).toUpperCase()
++  return {
++    event: 'transaction.updated',
++    data: { transaction: tx },
++    signature: { properties: ['transaction.id', 'transaction.status', 'transaction.amount_in_cents'], checksum },
++    timestamp,
++  }
++}
++
++test('eventos: acepta la firma de Wompi y rechaza una falsa', () => {
++  const tx = { id: '1234-1610641025-49201', status: 'APPROVED', amount_in_cents: 4490000 }
++  assert.equal(eventoValido(evento(tx), LLAVES.WOMPI_SECRETO_EVENTOS), true)
++  assert.equal(eventoValido(evento(tx, 'test_events_otro'), LLAVES.WOMPI_SECRETO_EVENTOS), false)
++  assert.equal(eventoValido({ ...evento(tx), timestamp: 1 }, LLAVES.WOMPI_SECRETO_EVENTOS), false)
++})
++
++const formulario = {
++  plan: 'externo',
++  participacion: 'asistente',
++  nombre: 'Ana María Pérez',
++  tipoDocumento: 'CC',
++  documento: '1.045.678.901',
++  correo: 'Ana@Correo.com',
++  indicativo: '+57',
++  telefono: '300 123 4567',
++  institucion: 'Universidad del Norte',
++  programa: 'Ingeniería Biomédica',
++  mayorDeEdad: true,
++  autorizaDatos: true,
++}
++
++async function servidor({ ahora, transacciones = {} } = {}) {
++  const fetchImpl = async (url) => {
++    const tx = transacciones[url.split('/').pop()]
++    return { ok: Boolean(tx), json: async () => ({ data: tx }) }
++  }
++  const app = await crearApp({
++    almacen: crearAlmacen(null),
++    wompi: configurarWompi(LLAVES),
++    ahora,
++    fetchImpl,
++  })
++  const s = app.listen(0)
++  const base = `http://localhost:${s.address().port}/api`
++  const pedir = (ruta, body) =>
++    fetch(base + ruta, {
++      method: body ? 'POST' : 'GET',
++      headers: { 'Content-Type': 'application/json' },
++      body: body && JSON.stringify(body),
++    }).then(async (r) => ({ status: r.status, json: await r.json() }))
++  return { pedir, cerrar: () => s.close() }
++}
++
++test('flujo completo: preinscripción, pago firmado y verificación', async () => {
++  const transacciones = {}
++  const { pedir, cerrar } = await servidor({ ahora: () => Date.parse('2027-01-10T15:00:00Z'), transacciones })
++  try {
++    const malo = await pedir('/preinscripciones', { ...formulario, correo: 'x' })
++    assert.equal(malo.status, 422)
++    assert.equal(malo.json.errores.correo, 'correo')
++
++    const p = await pedir('/preinscripciones', formulario)
++    assert.equal(p.status, 201)
++    assert.match(p.json.codigo, /^TC27-[A-Z2-9]{6}$/)
++    assert.equal(p.json.valor, 95000) // externo en preventa
++
++    const pago = await pedir(`/preinscripciones/${p.json.codigo}/pago`, {})
++    assert.equal(pago.json.amountInCents, 9500000)
++    assert.equal(pago.json.reference, `${p.json.codigo}-1`)
++    assert.equal(
++      pago.json.signature.integrity,
++      firmaIntegridad({
++        referencia: pago.json.reference,
++        montoEnCentavos: 9500000,
++        secreto: LLAVES.WOMPI_SECRETO_INTEGRIDAD,
++      }),
++    )
++    assert.deepEqual(pago.json.customerData, {
++      email: 'ana@correo.com',
++      fullName: 'Ana María Pérez',
++      phoneNumber: '3001234567',
++      phoneNumberPrefix: '+57',
++      legalId: '1045678901',
++      legalIdType: 'CC',
++    })
++    assert.equal(JSON.stringify(pago.json).includes('integrity_xyz'), false) // el secreto nunca sale
++
++    // Una transacción con otro monto no cuenta
++    transacciones['tx-trampa'] = {
++      id: 'tx-trampa',
++      reference: pago.json.reference,
++      amount_in_cents: 100,
++      currency: 'COP',
++      status: 'APPROVED',
++    }
++    assert.equal(
++      (await pedir(`/preinscripciones/${p.json.codigo}/verificar`, { transaccion: 'tx-trampa' })).status,
++      422,
++    )
++
++    transacciones['tx-1'] = {
++      id: 'tx-1',
++      reference: pago.json.reference,
++      amount_in_cents: 9500000,
++      currency: 'COP',
++      status: 'DECLINED',
++    }
++    const rechazada = await pedir(`/preinscripciones/${p.json.codigo}/verificar`, { transaccion: 'tx-1' })
++    assert.equal(rechazada.json.estado, 'pendiente_pago')
++
++    // Segundo intento: nueva referencia, y esta vez aprobada por el webhook
++    const pago2 = await pedir(`/preinscripciones/${p.json.codigo}/pago`, {})
++    assert.equal(pago2.json.reference, `${p.json.codigo}-2`)
++    const ev = evento({
++      id: 'tx-2',
++      reference: pago2.json.reference,
++      amount_in_cents: 9500000,
++      currency: 'COP',
++      status: 'APPROVED',
++    })
++    assert.equal((await pedir('/wompi/eventos', ev)).status, 200)
++    assert.equal((await pedir(`/preinscripciones/${p.json.codigo}`)).json.estado, 'pagada')
++    assert.equal((await pedir(`/preinscripciones/${p.json.codigo}/pago`, {})).status, 409)
++
++    // Un evento sin la firma de Wompi se rechaza
++    assert.equal(
++      (await pedir('/wompi/eventos', { ...ev, signature: { ...ev.signature, checksum: 'abc' } })).status,
++      401,
++    )
++  } finally {
++    cerrar()
++  }
++})
++
++test('desde el 1 de mayo de 2027 se cobra la tarifa regular', async () => {
++  const { pedir, cerrar } = await servidor({ ahora: () => Date.parse('2027-05-02T15:00:00Z') })
++  try {
++    const p = await pedir('/preinscripciones', { ...formulario, plan: 'miembro', vinculo: 'unisimon' })
++    const pago = await pedir(`/preinscripciones/${p.json.codigo}/pago`, {})
++    assert.equal(pago.json.amountInCents, 7500000)
++  } finally {
++    cerrar()
++  }
++})
+diff --git a/backend/src/almacen.js b/backend/src/almacen.js
+new file mode 100644
+index 0000000..dc726c5
+--- /dev/null
++++ b/backend/src/almacen.js
+@@ -0,0 +1,32 @@
++// Dónde se guardan las preinscripciones mientras se define la base de datos.
++// Para el modo de pruebas basta un archivo JSON (backend/datos/, fuera de git).
++// Para producción hay que cambiarlo por una base de datos (Laura).
++const fs = require('node:fs')
++const path = require('node:path')
++
++function crearAlmacen(archivo) {
++  let registros = {}
++  if (archivo && fs.existsSync(archivo)) registros = JSON.parse(fs.readFileSync(archivo, 'utf8'))
++
++  const guardarEnDisco = () => {
++    if (!archivo) return
++    fs.mkdirSync(path.dirname(archivo), { recursive: true })
++    fs.writeFileSync(archivo, JSON.stringify(registros, null, 2))
++  }
++
++  return {
++    existe: (codigo) => Boolean(registros[codigo]),
++    obtener: (codigo) => registros[codigo] ?? null,
++    guardar(registro) {
++      registros[registro.codigo] = registro
++      guardarEnDisco()
++      return registro
++    },
++    /** La referencia de pago es <código>-<intento>, por ejemplo TC27-ABC234-1. */
++    porReferencia(referencia) {
++      return Object.values(registros).find((r) => r.intentos.some((i) => i.referencia === referencia)) ?? null
++    },
++  }
++}
++
++module.exports = { crearAlmacen }
+diff --git a/backend/src/app.js b/backend/src/app.js
+new file mode 100644
+index 0000000..0c8065e
+--- /dev/null
++++ b/backend/src/app.js
+@@ -0,0 +1,165 @@
++// API de preinscripción y pago (HU-18 a HU-21 + pago con Wompi).
++//
++// Flujo:
++//   1. POST /api/preinscripciones              guarda los datos y devuelve el código TC27-XXXXXX
++//   2. POST /api/preinscripciones/:codigo/pago devuelve lo que necesita el widget de Wompi
++//                                              (monto, referencia y firma de integridad)
++//   3. POST /api/preinscripciones/:codigo/verificar  consulta en Wompi la transacción
++//      que devolvió el widget y actualiza el estado
++//   4. POST /api/wompi/eventos                 webhook de Wompi (la confirmación oficial)
++//
++// El precio y las reglas del formulario NO se repiten aquí: se leen de los mismos
++// archivos que usa la página (frontend/src/data/congreso.js y frontend/src/lib/preinscripcion.js).
++const express = require('express')
++const helmet = require('helmet')
++const cors = require('cors')
++const { firmaIntegridad, eventoValido, consultarTransaccion } = require('./wompi.js')
++
++const CAMPOS = [
++  'plan',
++  'vinculo',
++  'numeroIEEE',
++  'participacion',
++  'nombre',
++  'tipoDocumento',
++  'documento',
++  'correo',
++  'indicativo',
++  'telefono',
++  'institucion',
++  'programa',
++]
++const CASILLAS = ['mayorDeEdad', 'autorizaDatos', 'noticias']
++
++/** Qué estado queda según la respuesta de Wompi. */
++function estadoPorTransaccion(status, actual) {
++  if (actual === 'pagada') return 'pagada' // un pago aprobado no se deshace con un intento posterior
++  if (status === 'APPROVED') return 'pagada'
++  if (status === 'PENDING') return 'pago_en_proceso'
++  return 'pendiente_pago' // DECLINED, ERROR o VOIDED: puede intentar de nuevo
++}
++
++async function crearApp({ almacen, wompi, ahora = () => Date.now(), fetchImpl = fetch, origen } = {}) {
++  const reglas = await import('../../frontend/src/lib/preinscripcion.js')
++  const { tarifas, INICIO_REGULAR } = await import('../../frontend/src/data/congreso.js')
++
++  const app = express()
++  app.use(helmet())
++  if (origen) app.use(cors({ origin: origen }))
++  app.use(express.json({ limit: '20kb' }))
++
++  const precioDe = (plan) => {
++    const tarifa = tarifas.find((t) => t.id === plan)
++    return tarifa ? reglas.precioVigente(tarifa, ahora(), INICIO_REGULAR) : null
++  }
++
++  /** Aplica una transacción de Wompi a su preinscripción, si referencia y monto coinciden. */
++  const aplicarTransaccion = (tx) => {
++    const registro = tx && almacen.porReferencia(tx.reference)
++    if (!registro) return null
++    const intento = registro.intentos.find((i) => i.referencia === tx.reference)
++    if (tx.amount_in_cents !== intento.montoEnCentavos || tx.currency !== 'COP') return null
++    registro.estado = estadoPorTransaccion(tx.status, registro.estado)
++    registro.pago = {
++      transaccion: tx.id,
++      status: tx.status,
++      referencia: tx.reference,
++      actualizado: new Date(ahora()).toISOString(),
++    }
++    almacen.guardar(registro)
++    return registro
++  }
++
++  app.get('/api/salud', (_req, res) => {
++    res.json({ ok: true, pagos: wompi ? wompi.modo : 'sin_configurar' })
++  })
++
++  app.post('/api/preinscripciones', (req, res) => {
++    const b = req.body ?? {}
++    const f = reglas.formularioVacio()
++    for (const c of CAMPOS) if (typeof b[c] === 'string') f[c] = b[c]
++    for (const c of CASILLAS) f[c] = b[c] === true
++
++    const errores = reglas.validarFormulario(f)
++    if (!reglas.TIPOS_DOCUMENTO.includes(f.tipoDocumento)) errores.tipoDocumento = 'requerido'
++    const precio = precioDe(f.plan)
++    if (!precio) errores.plan = 'requerido'
++    if (Object.keys(errores).length > 0) return res.status(422).json({ errores })
++
++    let codigo
++    do codigo = reglas.codigoPreinscripcion()
++    while (almacen.existe(codigo))
++
++    almacen.guardar({
++      codigo,
++      estado: 'pendiente_pago',
++      idioma: b.idioma === 'en' ? 'en' : 'es',
++      datos: reglas.datosParaEnviar(f, new Date(ahora())),
++      intentos: [],
++      pago: null,
++    })
++    res
++      .status(201)
++      .json({ codigo, plan: f.plan, ...precio, pagoDisponible: Boolean(wompi), sandbox: Boolean(wompi?.sandbox) })
++  })
++
++  app.get('/api/preinscripciones/:codigo', (req, res) => {
++    const r = almacen.obtener(req.params.codigo)
++    if (!r) return res.status(404).json({ error: 'no_existe' })
++    res.json({ codigo: r.codigo, estado: r.estado }) // sin datos personales
++  })
++
++  app.post('/api/preinscripciones/:codigo/pago', (req, res) => {
++    const r = almacen.obtener(req.params.codigo)
++    if (!r) return res.status(404).json({ error: 'no_existe' })
++    if (r.estado === 'pagada') return res.status(409).json({ error: 'ya_pagada', estado: r.estado })
++    if (!wompi) return res.status(503).json({ error: 'pagos_no_configurados' })
++
++    // El precio se calcula al pagar: si pasó el 30 de abril, ya es tarifa regular.
++    const precio = precioDe(r.datos.plan)
++    const montoEnCentavos = reglas.enCentavos(precio.valor)
++    // Wompi no deja repetir una referencia: cada intento de pago lleva la suya.
++    const referencia = `${r.codigo}-${r.intentos.length + 1}`
++    r.intentos.push({ referencia, montoEnCentavos, creado: new Date(ahora()).toISOString() })
++    almacen.guardar(r)
++
++    res.json({
++      publicKey: wompi.publicKey,
++      currency: 'COP',
++      amountInCents: montoEnCentavos,
++      reference: referencia,
++      signature: {
++        integrity: firmaIntegridad({ referencia, montoEnCentavos, secreto: wompi.secretoIntegridad }),
++      },
++      customerData: reglas.datosClienteWompi(r.datos),
++      sandbox: wompi.sandbox,
++      ...precio,
++    })
++  })
++
++  app.post('/api/preinscripciones/:codigo/verificar', async (req, res) => {
++    const r = almacen.obtener(req.params.codigo)
++    if (!r) return res.status(404).json({ error: 'no_existe' })
++    const id = req.body?.transaccion
++    if (!wompi || typeof id !== 'string' || !id) return res.status(400).json({ error: 'sin_transaccion' })
++
++    const tx = await consultarTransaccion(wompi.api, id, fetchImpl).catch(() => null)
++    if (!tx || !tx.reference?.startsWith(`${r.codigo}-`)) return res.status(422).json({ error: 'transaccion_invalida' })
++    const actualizado = aplicarTransaccion(tx)
++    if (!actualizado) return res.status(422).json({ error: 'transaccion_invalida' })
++    res.json({ codigo: r.codigo, estado: actualizado.estado, status: tx.status })
++  })
++
++  // Webhook: configurar en el dashboard de Wompi (Desarrolladores > URL de eventos).
++  // Wompi no llega a localhost: en pruebas locales se usa /verificar o un túnel (ngrok, cloudflared).
++  app.post('/api/wompi/eventos', (req, res) => {
++    if (!wompi?.secretoEventos || !eventoValido(req.body, wompi.secretoEventos))
++      return res.status(401).json({ error: 'firma_invalida' })
++    if (req.body.event === 'transaction.updated') aplicarTransaccion(req.body.data?.transaction)
++    res.json({ ok: true }) // Wompi reintenta si no recibe 200
++  })
++
++  return app
++}
++
++module.exports = { crearApp, estadoPorTransaccion }
+diff --git a/backend/src/servidor.js b/backend/src/servidor.js
+new file mode 100644
+index 0000000..eb0e899
+--- /dev/null
++++ b/backend/src/servidor.js
+@@ -0,0 +1,26 @@
++// Arranca el API: npm run dev (con nodemon) o npm start.
++const path = require('node:path')
++require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true })
++const { crearApp } = require('./app.js')
++const { crearAlmacen } = require('./almacen.js')
++const { configurarWompi } = require('./wompi.js')
++
++const puerto = Number(process.env.PUERTO) || 3000
++
++async function main() {
++  const wompi = configurarWompi(process.env)
++  if (!wompi) console.warn('⚠ Faltan las llaves de Wompi en backend/.env: la preinscripción funciona, el pago no.')
++  else console.log(`Wompi en modo ${wompi.modo}${wompi.sandbox ? ' (pruebas, sin dinero real)' : ''}.`)
++
++  const app = await crearApp({
++    almacen: crearAlmacen(path.join(__dirname, '..', 'datos', 'preinscripciones.json')),
++    wompi,
++    origen: process.env.ORIGEN_FRONTEND || 'http://localhost:5173',
++  })
++  app.listen(puerto, () => console.log(`API lista en http://localhost:${puerto}`))
++}
++
++main().catch((e) => {
++  console.error(e.message)
++  process.exit(1)
++})
+diff --git a/backend/src/wompi.js b/backend/src/wompi.js
+new file mode 100644
+index 0000000..db60a0d
+--- /dev/null
++++ b/backend/src/wompi.js
+@@ -0,0 +1,74 @@
++// Wompi: firma de integridad, verificación de eventos y consulta de transacciones.
++// Documentación: https://docs.wompi.co/docs/colombia/widget-checkout-web/
++//                https://docs.wompi.co/docs/colombia/eventos/
++const crypto = require('node:crypto')
++
++const sha256 = (texto) => crypto.createHash('sha256').update(texto, 'utf8').digest('hex')
++
++const API = {
++  sandbox: 'https://sandbox.wompi.co/v1',
++  produccion: 'https://production.wompi.co/v1',
++}
++
++const PREFIJOS = {
++  sandbox: { publica: 'pub_test_', integridad: 'test_integrity_', eventos: 'test_events_' },
++  produccion: { publica: 'pub_prod_', integridad: 'prod_integrity_', eventos: 'prod_events_' },
++}
++
++/**
++ * Lee las llaves de las variables de entorno (backend/.env).
++ * WOMPI_MODO es 'sandbox' (por defecto, sin dinero real) o 'produccion'.
++ * Se niega a arrancar si una llave no corresponde al modo: así nadie cobra
++ * dinero real por error mientras el equipo prueba.
++ * Devuelve null si faltan las llaves (la preinscripción funciona, el pago no).
++ */
++function configurarWompi(env) {
++  const modo = env.WOMPI_MODO || 'sandbox'
++  if (!PREFIJOS[modo]) throw new Error(`WOMPI_MODO debe ser "sandbox" o "produccion", no "${modo}".`)
++  const publicKey = (env.WOMPI_LLAVE_PUBLICA || '').trim()
++  const secretoIntegridad = (env.WOMPI_SECRETO_INTEGRIDAD || '').trim()
++  const secretoEventos = (env.WOMPI_SECRETO_EVENTOS || '').trim()
++  if (!publicKey || !secretoIntegridad) return null
++
++  const p = PREFIJOS[modo]
++  if (!publicKey.startsWith(p.publica)) throw new Error(`En modo ${modo} la llave pública empieza por ${p.publica}.`)
++  if (!secretoIntegridad.startsWith(p.integridad))
++    throw new Error(`En modo ${modo} el secreto de integridad empieza por ${p.integridad}.`)
++  if (secretoEventos && !secretoEventos.startsWith(p.eventos))
++    throw new Error(`En modo ${modo} el secreto de eventos empieza por ${p.eventos}.`)
++
++  return { modo, sandbox: modo === 'sandbox', publicKey, secretoIntegridad, secretoEventos, api: API[modo] }
++}
++
++/**
++ * Firma de integridad: SHA256 de <referencia><monto en centavos><moneda>[<expiración>]<secreto>.
++ * Siempre en el servidor: el secreto nunca va al navegador.
++ */
++function firmaIntegridad({ referencia, montoEnCentavos, moneda = 'COP', expiracion = '', secreto }) {
++  return sha256(`${referencia}${montoEnCentavos}${moneda}${expiracion}${secreto}`)
++}
++
++const leerRuta = (obj, ruta) => ruta.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj)
++
++/**
++ * ¿El evento lo mandó Wompi? checksum = SHA256 de los valores de signature.properties
++ * (en ese orden, leídos de data) + timestamp + secreto de eventos.
++ */
++function eventoValido(evento, secreto) {
++  const props = evento?.signature?.properties
++  const recibido = String(evento?.signature?.checksum || '').toLowerCase()
++  if (!secreto || !Array.isArray(props) || !recibido || evento.timestamp == null) return false
++  const cadena = props.map((p) => leerRuta(evento.data, p)).join('') + evento.timestamp + secreto
++  const esperado = sha256(cadena)
++  return esperado.length === recibido.length && crypto.timingSafeEqual(Buffer.from(esperado), Buffer.from(recibido))
++}
++
++/** Consulta una transacción en el API de Wompi (desde el servidor). */
++async function consultarTransaccion(api, id, fetchImpl = fetch) {
++  const r = await fetchImpl(`${api}/transactions/${encodeURIComponent(id)}`)
++  if (!r.ok) return null
++  const json = await r.json()
++  return json?.data ?? null
++}
++
++module.exports = { configurarWompi, firmaIntegridad, eventoValido, consultarTransaccion, sha256, API }
+diff --git a/frontend/pruebas/preinscripcion.test.js b/frontend/pruebas/preinscripcion.test.js
+index 29866d6..325a150 100644
+--- a/frontend/pruebas/preinscripcion.test.js
++++ b/frontend/pruebas/preinscripcion.test.js
+@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
+ import {
+   cambiarPlan,
+   codigoPreinscripcion,
++  datosClienteWompi,
+   datosParaEnviar,
++  enCentavos,
+   formularioVacio,
+   precioVigente,
+   validarCampo,
+@@ -42,14 +44,18 @@ describe('HU-20 validación', () => {
+ 
+   it('valida el documento según el tipo', () => {
+     expect(validarCampo('documento', { tipoDocumento: 'CC', documento: '12a45' })).toBe('documentoCC')
+-    expect(validarCampo('documento', { tipoDocumento: 'PA', documento: 'AB12345' })).toBe('')
++    expect(validarCampo('documento', { tipoDocumento: 'PP', documento: 'AB12345' })).toBe('')
+     expect(validarCampo('documento', { tipoDocumento: 'CE', documento: '12' })).toBe('documentoOtro')
+   })
+ 
+   it('valida correo y teléfono', () => {
+     expect(validarCampo('correo', { correo: 'ana@correo' })).toBe('correo')
+-    expect(validarCampo('telefono', { telefono: '+57 300 123 4567' })).toBe('')
++    expect(validarCampo('telefono', { telefono: '300 123 4567' })).toBe('')
+     expect(validarCampo('telefono', { telefono: '123' })).toBe('telefono')
++    // El indicativo va aparte, como lo pide Wompi
++    expect(validarCampo('telefono', { telefono: '+57 300 123 4567' })).toBe('telefono')
++    expect(validarCampo('indicativo', { indicativo: '+57' })).toBe('')
++    expect(validarCampo('indicativo', { indicativo: '57' })).toBe('indicativo')
+   })
+ 
+   it('la tarifa de miembro pide el vínculo y, si es IEEE, el número', () => {
+@@ -82,7 +88,24 @@ describe('HU-19 cambiar de plan', () => {
+ describe('HU-21 confirmación', () => {
+   it('limpia los datos antes de enviarlos', () => {
+     const d = datosParaEnviar(valido(), new Date('2027-01-10T15:00:00Z'))
+-    expect(d).toMatchObject({ documento: '1045678901', correo: 'ana@correo.com', fecha: '2027-01-10T15:00:00.000Z' })
++    expect(d).toMatchObject({
++      documento: '1045678901',
++      correo: 'ana@correo.com',
++      telefono: '3001234567',
++      fecha: '2027-01-10T15:00:00.000Z',
++    })
++  })
++
++  it('arma los datos del pagador en el formato de Wompi', () => {
++    expect(datosClienteWompi(datosParaEnviar(valido()))).toEqual({
++      email: 'ana@correo.com',
++      fullName: 'Ana María Pérez',
++      phoneNumber: '3001234567',
++      phoneNumberPrefix: '+57',
++      legalId: '1045678901',
++      legalIdType: 'CC',
++    })
++    expect(enCentavos(55000)).toBe(5500000)
+   })
+ 
+   it('el código de preinscripción tiene el formato TC27-XXXXXX', () => {
+diff --git a/frontend/src/components/Preinscripcion.jsx b/frontend/src/components/Preinscripcion.jsx
+index 18db249..c4960b4 100644
+--- a/frontend/src/components/Preinscripcion.jsx
++++ b/frontend/src/components/Preinscripcion.jsx
+@@ -5,6 +5,7 @@ import {
+   INICIO_REGULAR,
+   tarifas,
+   textosPreinscripcion as T,
++  WIDGET_WOMPI,
+ } from '../i18n/contenido.js'
+ import { idioma } from '../i18n/idioma.js'
+ import { esPendiente } from '../data/pendiente.js'
+@@ -21,6 +22,34 @@ import {
+ } from '../lib/preinscripcion.js'
+ import { ArrowIcon } from './Icons.jsx'
+ 
++/** Carga el widget de Wompi una sola vez, cuando la persona va a pagar. */
++let widgetCargando = null
++function cargarWidgetWompi() {
++  if (window.WidgetCheckout) return Promise.resolve()
++  widgetCargando ??= new Promise((resolve, reject) => {
++    const s = document.createElement('script')
++    s.src = WIDGET_WOMPI
++    s.async = true
++    s.onload = resolve
++    s.onerror = () => {
++      widgetCargando = null
++      s.remove()
++      reject(new Error('widget'))
++    }
++    document.head.append(s)
++  })
++  return widgetCargando
++}
++
++const pedirJSON = async (url, body) => {
++  const r = await fetch(url, {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json' },
++    body: JSON.stringify(body ?? {}),
++  })
++  return { status: r.status, ok: r.ok, json: await r.json().catch(() => ({})) }
++}
++
+ /**
+  * HU-18 a HU-21 · Ventana de preinscripción.
+  * Se abre con cualquier enlace a #preinscripcion (hero, menú y tarjetas de tarifa).
+@@ -35,12 +64,16 @@ export default function Preinscripcion() {
+   const [intento, setIntento] = useState(false)
+   const [estado, setEstado] = useState('form') // 'form' | 'enviando' | 'listo' | 'error'
+   const [resultado, setResultado] = useState(null)
++  // Pago: '' | 'abriendo' | 'verificando' | 'error' | estado de Wompi (APPROVED, DECLINED, PENDING…)
++  const [pago, setPago] = useState('')
++  const pagandoRef = useRef(false)
+   const resumenRef = useRef(null)
+   const tituloListoRef = useRef(null)
+   const uid = useId()
+   const idDe = (c) => `${uid}-${c}`
+ 
+   const abrir = useCallback((plan) => {
++    pagandoRef.current = false
+     setForm((f) => (plan && tarifas.some((t) => t.id === plan) ? cambiarPlan(f, plan) : f))
+     const d = dialogo.current
+     if (d && !d.open) d.showModal()
+@@ -61,12 +94,55 @@ export default function Preinscripcion() {
+ 
+   const cerrar = () => dialogo.current?.close()
+ 
++  /**
++   * Abre el widget de Wompi. El servidor da el monto, la referencia y la firma
++   * (el secreto nunca llega al navegador). La ventana de preinscripción se cierra
++   * mientras tanto, porque un <dialog> abierto taparía el widget, y vuelve con el resultado.
++   */
++  const pagar = async () => {
++    const base = `${ENDPOINT_PREINSCRIPCION}/${encodeURIComponent(resultado.codigo)}`
++    setPago('abriendo')
++    try {
++      const r = await pedirJSON(`${base}/pago`)
++      if (r.status === 409) return setPago('APPROVED')
++      if (!r.ok) throw new Error(String(r.status))
++      await cargarWidgetWompi()
++      const { publicKey, currency, amountInCents, reference, signature, customerData } = r.json
++      const checkout = new window.WidgetCheckout({
++        publicKey,
++        currency,
++        amountInCents,
++        reference,
++        signature,
++        customerData,
++      })
++      pagandoRef.current = true
++      dialogo.current?.close()
++      checkout.open(async (res) => {
++        const tx = res?.transaction
++        dialogo.current?.showModal()
++        pagandoRef.current = false
++        if (!tx?.id) return setPago('')
++        setPago('verificando')
++        const v = await pedirJSON(`${base}/verificar`, { transaccion: tx.id }).catch(() => null)
++        // Vale lo que el servidor confirmó con Wompi. Si no pudo confirmarlo, un pago
++        // "aprobado" según el widget queda "en proceso" hasta que llegue el evento de Wompi.
++        setPago(v?.ok ? v.json.status : tx.status === 'APPROVED' ? 'PENDING' : tx.status)
++        requestAnimationFrame(() => pagoRef.current?.focus())
++      })
++    } catch {
++      setPago('error')
++    }
++  }
++  const pagoRef = useRef(null)
++
+   const reiniciar = () => {
+     setForm((f) => formularioVacio(f.plan))
+     setErrores({})
+     setTocados({})
+     setIntento(false)
+     setResultado(null)
++    setPago('')
+     setEstado('form')
+   }
+ 
+@@ -100,18 +176,23 @@ export default function Preinscripcion() {
+     }
+     setEstado('enviando')
+     const datos = { ...datosParaEnviar(form), idioma }
+-    const codigo = codigoPreinscripcion()
+     const modoPrueba = esPendiente(ENDPOINT_PREINSCRIPCION)
+     try {
++      let respuesta = { codigo: codigoPreinscripcion(), ...precioVigente(tarifa, Date.now(), INICIO_REGULAR) }
+       if (!modoPrueba) {
+-        const r = await fetch(ENDPOINT_PREINSCRIPCION, {
+-          method: 'POST',
+-          headers: { 'Content-Type': 'application/json' },
+-          body: JSON.stringify({ ...datos, codigo }),
+-        })
++        const r = await pedirJSON(ENDPOINT_PREINSCRIPCION, { ...form, idioma })
++        // El servidor valida con las mismas reglas; si algo no pasa, se muestra igual que en el navegador
++        if (r.status === 422 && r.json.errores) {
++          setErrores(r.json.errores)
++          setEstado('form')
++          requestAnimationFrame(() => resumenRef.current?.focus())
++          return
++        }
+         if (!r.ok) throw new Error(String(r.status))
++        respuesta = r.json
+       }
+-      setResultado({ codigo, datos, modoPrueba })
++      setResultado({ ...respuesta, datos, modoPrueba })
++      setPago('')
+       setEstado('listo')
+       requestAnimationFrame(() => tituloListoRef.current?.focus())
+     } catch {
+@@ -190,7 +271,7 @@ export default function Preinscripcion() {
+       id="preinscripcion"
+       className="prein"
+       aria-labelledby={idDe('titulo')}
+-      onClose={() => estado === 'listo' && reiniciar()}
++      onClose={() => estado === 'listo' && !pagandoRef.current && reiniciar()}
+       onClick={(e) => e.target === dialogo.current && cerrar()}
+     >
+       <div className="prein__panel">
+@@ -222,11 +303,52 @@ export default function Preinscripcion() {
+               <dd>{tarifas.find((t) => t.id === resultado.datos.plan)?.categoria}</dd>
+               <dt>{T.listo.valor}</dt>
+               <dd>
+-                {formatoCOP(precio.valor)} COP · {T.periodo[precio.periodo]}
++                {formatoCOP(resultado.valor)} COP · {T.periodo[resultado.periodo]}
+               </dd>
+               <dt>{T.listo.participacion}</dt>
+               <dd>{T.participacion[resultado.datos.participacion]}</dd>
+             </dl>
++            {!resultado.modoPrueba && (
++              <section className="prein__pago" aria-labelledby={idDe('pago')}>
++                <h3 id={idDe('pago')}>{T.pago.titulo}</h3>
++                {!resultado.pagoDisponible ? (
++                  <p>{T.pago.noDisponible}</p>
++                ) : (
++                  <>
++                    {resultado.sandbox && pago !== 'APPROVED' && (
++                      <p className="pendiente prein__prueba">{T.pago.sandbox}</p>
++                    )}
++                    <p
++                      className={`prein__pago-estado${pago === 'APPROVED' ? ' is-ok' : ''}`}
++                      role="status"
++                      tabIndex={-1}
++                      ref={pagoRef}
++                    >
++                      {pago === 'abriendo' && T.pago.abriendo}
++                      {pago === 'verificando' && T.pago.verificando}
++                      {pago === 'error' && T.pago.errorAbrir}
++                      {T.pago.estados[pago]}
++                    </p>
++                    {pago !== 'APPROVED' && pago !== 'PENDING' && (
++                      <button
++                        type="button"
++                        className="btn btn--primary"
++                        onClick={pagar}
++                        disabled={pago === 'abriendo' || pago === 'verificando'}
++                      >
++                        <span className="btn__label">
++                          {pago && pago !== 'abriendo' && pago !== 'verificando' ? T.pago.reintentar : T.pago.pagar} ·{' '}
++                          {formatoCOP(resultado.valor)} COP
++                        </span>
++                        <span className="btn__icon">
++                          <ArrowIcon />
++                        </span>
++                      </button>
++                    )}
++                  </>
++                )}
++              </section>
++            )}
+             <h3>{T.listo.pasos}</h3>
+             <ul className="prein__pasos">
+               {T.listo.pasosLista.map((p) => (
+@@ -234,7 +356,7 @@ export default function Preinscripcion() {
+               ))}
+             </ul>
+             <div className="prein__acciones">
+-              <button type="button" className="btn btn--primary" onClick={cerrar}>
++              <button type="button" className="btn btn--ghost" onClick={cerrar}>
+                 <span className="btn__label">{T.listo.cerrar}</span>
+               </button>
+               <button type="button" className="btn btn--ghost" onClick={reiniciar}>
+@@ -364,7 +486,10 @@ export default function Preinscripcion() {
+                 </div>
+                 {Campo({ c: 'documento', inputMode: form.tipoDocumento === 'CC' ? 'numeric' : undefined })}
+                 {Campo({ c: 'correo', tipo: 'email', auto: 'email', ayuda: T.ayudas.correo })}
+-                {Campo({ c: 'telefono', tipo: 'tel', auto: 'tel', ayuda: T.ayudas.telefono })}
++                <div className="prein__telefono">
++                  {Campo({ c: 'indicativo', tipo: 'tel', auto: 'tel-country-code', ayuda: T.ayudas.indicativo })}
++                  {Campo({ c: 'telefono', tipo: 'tel', auto: 'tel-national', ayuda: T.ayudas.telefono })}
++                </div>
+                 {Campo({ c: 'institucion', auto: 'organization' })}
+                 {Campo({ c: 'programa', auto: 'organization-title' })}
+               </div>
+diff --git a/frontend/src/data/en/preinscripcion.js b/frontend/src/data/en/preinscripcion.js
+index b99bf16..f2923d2 100644
+--- a/frontend/src/data/en/preinscripcion.js
++++ b/frontend/src/data/en/preinscripcion.js
+@@ -1,11 +1,11 @@
+ // HU-40 · English texts for the pre-registration window (src/data/preinscripcion.js).
+ // Same keys as the Spanish `textos`; the test in pruebas/idioma.test.js checks that none is missing.
+-export { AVISO_APROBADO, ENDPOINT_PREINSCRIPCION } from '../preinscripcion.js'
++export { AVISO_APROBADO, ENDPOINT_PREINSCRIPCION, WIDGET_WOMPI } from '../preinscripcion.js'
+ 
+ export const textos = {
+   kicker: 'Pre-registration',
+   titulo: 'Pre-register',
+-  entrada: 'Leave us your details and we will email you the steps to pay for registration.',
++  entrada: 'Leave us your details and then pay for your registration online with Wompi.',
+   cerrar: 'Close',
+   planLeyenda: 'Choose your rate',
+   planAyuda: 'You can change it here before sending.',
+@@ -24,19 +24,22 @@ export const textos = {
+     tipoDocumento: 'ID type',
+     documento: 'ID number',
+     correo: 'Email',
++    indicativo: 'Country code',
+     telefono: 'Mobile or phone',
+     institucion: 'University or company',
+     programa: 'Program or position',
+   },
+   ayudas: {
+-    correo: 'We will send the confirmation and payment instructions there.',
+-    telefono: 'Include the country code if it is not from Colombia, for example +1 555 123 4567.',
++    correo: 'We will send the confirmation and payment receipt there.',
++    indicativo: 'With +.',
++    telefono: 'Only the number, for example 555 123 4567.',
+   },
+   tiposDocumento: {
+     CC: 'Colombian citizen ID (CC)',
+     CE: 'Colombian foreigner ID (CE)',
+-    PA: 'Passport',
+-    PPT: 'Temporary Protection Permit (PPT)',
++    PP: 'Passport',
++    DNI: 'National ID from another country (DNI)',
++    OTHER: 'Other (for example PPT)',
+   },
+   mayorDeEdad: 'I am 18 or older.',
+   autorizaDatos:
+@@ -59,6 +62,7 @@ export const textos = {
+     nombre: 'Full name',
+     documento: 'ID number',
+     correo: 'Email',
++    indicativo: 'Country code',
+     telefono: 'Mobile or phone',
+     institucion: 'University or company',
+     programa: 'Program or position',
+@@ -73,7 +77,8 @@ export const textos = {
+     documentoCC: 'The CC has 5 to 10 numbers, no letters.',
+     documentoOtro: 'Use 5 to 15 letters or numbers, no spaces.',
+     correo: 'Write a valid email, for example name@email.com.',
+-    telefono: 'Write a number with 7 to 15 digits.',
++    indicativo: 'Write the country code with +, for example +57.',
++    telefono: 'Write only the number, 7 to 15 digits, without the country code.',
+     vinculo: 'Choose whether you are an IEEE member or from Universidad Simón Bolívar.',
+     numeroIEEE: 'The membership number has 8 or 9 digits.',
+     mayorDeEdad: 'The congress is for people 18 and older.',
+@@ -92,8 +97,8 @@ export const textos = {
+     participacion: 'Participation',
+     pasos: 'What’s next',
+     pasosLista: [
+-      'We will email you the payment instructions. Payment methods will be announced soon.',
+-      'Your registration is complete once the payment is confirmed.',
++      'Pay for your registration with Wompi, right here. You can also pay later with your code.',
++      'Your registration is complete once Wompi confirms the payment.',
+       'Universidad Simón Bolívar handles payment.',
+       'If you are presenting a paper, you can submit it once your registration is paid.',
+     ],
+@@ -102,4 +107,22 @@ export const textos = {
+     otra: 'Make another pre-registration',
+     cerrar: 'Close',
+   },
++  pago: {
++    titulo: 'Payment',
++    pagar: 'Pay with Wompi',
++    reintentar: 'Try the payment again',
++    abriendo: 'Opening Wompi…',
++    verificando: 'Confirming the payment…',
++    sandbox:
++      'Wompi test mode (sandbox): no real money is charged. Use card 4242 4242 4242 4242 (approved) or 4111 1111 1111 1111 (declined), with any future date and any 3-digit CVC.',
++    estados: {
++      APPROVED: 'Payment approved! Your registration is complete.',
++      PENDING: 'Your payment is being processed. We will email you when Wompi confirms it.',
++      DECLINED: 'The payment was declined. You can try again with another payment method.',
++      VOIDED: 'The payment was voided. You can try again.',
++      ERROR: 'There was an error with the payment. Please try again.',
++    },
++    noDisponible: 'Online payment is not active yet. We will email you the payment instructions.',
++    errorAbrir: 'We could not open Wompi. Check your connection and try again.',
++  },
+ }
+diff --git a/frontend/src/data/preinscripcion.js b/frontend/src/data/preinscripcion.js
+index 80b3a50..a164bf3 100644
+--- a/frontend/src/data/preinscripcion.js
++++ b/frontend/src/data/preinscripcion.js
+@@ -3,12 +3,14 @@
+ // (HU-40) solo tenga que traducir este archivo.
+ 
+ /**
+- * A dónde se envían las preinscripciones (POST con JSON).
+- * PENDIENTE: definir con Laura si van al backend del repo, a un formulario de
+- * Google o a otro servicio. Mientras diga PENDIENTE, la ventana funciona en
+- * modo de prueba: valida y muestra la confirmación, pero NO envía nada y lo dice.
++ * API de preinscripción y pago (backend/src/app.js). En desarrollo, Vite pasa
++ * /api al backend (vite.config.js). Si se cambia por 'PENDIENTE', la ventana
++ * funciona en modo de prueba: valida y confirma, pero NO envía nada y lo dice.
+  */
+-export const ENDPOINT_PREINSCRIPCION = 'PENDIENTE'
++export const ENDPOINT_PREINSCRIPCION = '/api/preinscripciones'
++
++/** Script del widget de pagos de Wompi (el mismo para sandbox y producción: lo define la llave). */
++export const WIDGET_WOMPI = 'https://checkout.wompi.co/widget.js'
+ 
+ /** Aviso de privacidad: borrador del paquete. Falta que lo apruebe la Oficina Jurídica. */
+ export const AVISO_APROBADO = false
+@@ -16,7 +18,7 @@ export const AVISO_APROBADO = false
+ export const textos = {
+   kicker: 'Preinscripción',
+   titulo: 'Preinscríbete',
+-  entrada: 'Déjanos tus datos y te escribiremos con los pasos para pagar la inscripción.',
++  entrada: 'Déjanos tus datos y después paga tu inscripción en línea con Wompi.',
+   cerrar: 'Cerrar',
+   planLeyenda: 'Elige tu tarifa',
+   planAyuda: 'Puedes cambiarla aquí antes de enviar.',
+@@ -35,19 +37,23 @@ export const textos = {
+     tipoDocumento: 'Tipo de documento',
+     documento: 'Número de documento',
+     correo: 'Correo electrónico',
++    indicativo: 'Indicativo',
+     telefono: 'Celular o teléfono',
+     institucion: 'Universidad o empresa',
+     programa: 'Programa o cargo',
+   },
+   ayudas: {
+-    correo: 'Ahí te llegan la confirmación y las instrucciones de pago.',
+-    telefono: 'Con indicativo si no es de Colombia, por ejemplo +52 55 1234 5678.',
++    correo: 'Ahí te llegan la confirmación y el comprobante de pago.',
++    indicativo: 'Del país, con +.',
++    telefono: 'Solo el número, por ejemplo 300 123 4567.',
+   },
++  // Tipos que acepta Wompi para el pagador
+   tiposDocumento: {
+     CC: 'Cédula de ciudadanía',
+     CE: 'Cédula de extranjería',
+-    PA: 'Pasaporte',
+-    PPT: 'Permiso por Protección Temporal',
++    PP: 'Pasaporte',
++    DNI: 'Documento de identidad de otro país (DNI)',
++    OTHER: 'Otro (por ejemplo PPT)',
+   },
+   mayorDeEdad: 'Soy mayor de 18 años.',
+   autorizaDatos:
+@@ -70,6 +76,7 @@ export const textos = {
+     nombre: 'Nombre completo',
+     documento: 'Número de documento',
+     correo: 'Correo electrónico',
++    indicativo: 'Indicativo',
+     telefono: 'Celular o teléfono',
+     institucion: 'Universidad o empresa',
+     programa: 'Programa o cargo',
+@@ -83,7 +90,8 @@ export const textos = {
+     documentoCC: 'La cédula tiene de 5 a 10 números, sin letras.',
+     documentoOtro: 'Usa de 5 a 15 letras o números, sin espacios.',
+     correo: 'Escribe un correo válido, por ejemplo nombre@correo.com.',
+-    telefono: 'Escribe un número de 7 a 15 dígitos.',
++    indicativo: 'Escribe el indicativo con +, por ejemplo +57.',
++    telefono: 'Escribe solo el número, de 7 a 15 dígitos, sin el indicativo.',
+     vinculo: 'Elige si eres miembro IEEE o de la Universidad Simón Bolívar.',
+     numeroIEEE: 'El número de membresía tiene 8 o 9 dígitos.',
+     mayorDeEdad: 'El congreso es para mayores de 18 años.',
+@@ -102,8 +110,8 @@ export const textos = {
+     participacion: 'Participación',
+     pasos: 'Qué sigue',
+     pasosLista: [
+-      'Te escribiremos al correo con las instrucciones de pago. Los medios de pago se anunciarán pronto.',
+-      'Tu inscripción queda completa cuando se confirme el pago.',
++      'Paga tu inscripción con Wompi, aquí mismo. También puedes pagar después con tu código.',
++      'Tu inscripción queda completa cuando Wompi confirme el pago.',
+       'El cobro lo hace la Universidad Simón Bolívar.',
+       'Si vas a presentar un trabajo, puedes postularlo cuando tengas la inscripción pagada.',
+     ],
+@@ -112,4 +120,22 @@ export const textos = {
+     otra: 'Hacer otra preinscripción',
+     cerrar: 'Cerrar',
+   },
++  pago: {
++    titulo: 'Pago',
++    pagar: 'Pagar con Wompi',
++    reintentar: 'Intentar el pago de nuevo',
++    abriendo: 'Abriendo Wompi…',
++    verificando: 'Confirmando el pago…',
++    sandbox:
++      'Modo de pruebas de Wompi (sandbox): no se cobra dinero real. Usa la tarjeta 4242 4242 4242 4242 (aprobada) o 4111 1111 1111 1111 (rechazada), con cualquier fecha futura y cualquier CVC de 3 dígitos.',
++    estados: {
++      APPROVED: '¡Pago aprobado! Tu inscripción está completa.',
++      PENDING: 'Tu pago está en proceso. Te avisaremos al correo cuando Wompi lo confirme.',
++      DECLINED: 'El pago fue rechazado. Puedes intentarlo de nuevo con otro medio de pago.',
++      VOIDED: 'El pago fue anulado. Puedes intentarlo de nuevo.',
++      ERROR: 'Hubo un error con el pago. Inténtalo de nuevo.',
++    },
++    noDisponible: 'El pago en línea todavía no está activo. Te escribiremos al correo con las instrucciones de pago.',
++    errorAbrir: 'No pudimos abrir Wompi. Revisa tu conexión e inténtalo de nuevo.',
++  },
+ }
+diff --git a/frontend/src/i18n/contenido.js b/frontend/src/i18n/contenido.js
+index e61dd64..866eb30 100644
+--- a/frontend/src/i18n/contenido.js
++++ b/frontend/src/i18n/contenido.js
+@@ -38,6 +38,7 @@ export const {
+   textos: textosPreinscripcion,
+   ENDPOINT_PREINSCRIPCION,
+   AVISO_APROBADO,
++  WIDGET_WOMPI,
+ } = esIngles ? preinscripcionEn : preinscripcionEs
+ 
+ // Los conferencistas se escriben una sola vez, en el idioma en que los envíe cada capítulo.
+diff --git a/frontend/src/lib/preinscripcion.js b/frontend/src/lib/preinscripcion.js
+index 34b006e..9a0433e 100644
+--- a/frontend/src/lib/preinscripcion.js
++++ b/frontend/src/lib/preinscripcion.js
+@@ -3,8 +3,13 @@
+ // nombre, documento, correo, teléfono, institución, programa o cargo y membresía IEEE.
+ // Los errores son códigos; el texto de cada uno está en data/preinscripcion.js
+ // (así la versión en inglés, HU-40, solo traduce los mensajes).
++//
++// Pago con Wompi: los datos del pagador siguen el formato de Wompi (customerData):
++// nombre completo, correo, teléfono con el indicativo aparte y documento con los
++// tipos que acepta Wompi. El backend usa estas mismas reglas (backend/src/).
+ 
+-export const TIPOS_DOCUMENTO = ['CC', 'CE', 'PA', 'PPT']
++/** Tipos de documento que acepta Wompi para el pagador (legalIdType). */
++export const TIPOS_DOCUMENTO = ['CC', 'CE', 'PP', 'DNI', 'OTHER']
+ 
+ /** Estado vacío del formulario. `plan` viene de la tarjeta de tarifa que se pulsó. */
+ export function formularioVacio(plan = 'externo') {
+@@ -17,6 +22,7 @@ export function formularioVacio(plan = 'externo') {
+     tipoDocumento: 'CC',
+     documento: '',
+     correo: '',
++    indicativo: '+57',
+     telefono: '',
+     institucion: '',
+     programa: '',
+@@ -45,9 +51,12 @@ export function validarCampo(campo, f) {
+     case 'correo':
+       if (!v) return 'requerido'
+       return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? '' : 'correo'
++    case 'indicativo':
++      return /^\+\d{1,4}$/.test(v) ? '' : 'indicativo'
+     case 'telefono': {
+       if (!v) return 'requerido'
+-      if (!/^\+?[\d\s()-]+$/.test(v)) return 'telefono'
++      // Solo el número: el indicativo va en su propio campo (así lo pide Wompi)
++      if (!/^[\d\s()-]+$/.test(v)) return 'telefono'
+       const n = soloDigitos(v).length
+       return n >= 7 && n <= 15 ? '' : 'telefono'
+     }
+@@ -76,6 +85,7 @@ export const CAMPOS_VALIDADOS = [
+   'nombre',
+   'documento',
+   'correo',
++  'indicativo',
+   'telefono',
+   'institucion',
+   'programa',
+@@ -112,6 +122,7 @@ export function datosParaEnviar(f, ahora = new Date()) {
+   for (const [k, v] of Object.entries(f)) d[k] = typeof v === 'string' ? v.trim() : v
+   if (d.tipoDocumento === 'CC') d.documento = d.documento.replace(/[.\s]/g, '')
+   d.correo = d.correo.toLowerCase()
++  d.telefono = soloDigitos(d.telefono)
+   if (d.plan !== 'miembro') {
+     d.vinculo = ''
+     d.numeroIEEE = ''
+@@ -120,6 +131,24 @@ export function datosParaEnviar(f, ahora = new Date()) {
+   return d
+ }
+ 
++/**
++ * Datos del pagador en el formato de Wompi (customerData del widget).
++ * Recibe los datos ya limpios de datosParaEnviar.
++ */
++export function datosClienteWompi(d) {
++  return {
++    email: d.correo,
++    fullName: d.nombre,
++    phoneNumber: d.telefono,
++    phoneNumberPrefix: d.indicativo,
++    legalId: d.documento,
++    legalIdType: d.tipoDocumento,
++  }
++}
++
++/** Wompi cobra en centavos: $55.000 → 5500000. */
++export const enCentavos = (pesos) => Math.round(pesos * 100)
++
+ /** Código corto para que la persona tenga una referencia de su preinscripción. */
+ export function codigoPreinscripcion(azar = Math.random) {
+   const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+diff --git a/frontend/src/styles/preinscripcion.css b/frontend/src/styles/preinscripcion.css
+index 0d476cd..0035f06 100644
+--- a/frontend/src/styles/preinscripcion.css
++++ b/frontend/src/styles/preinscripcion.css
+@@ -135,7 +135,9 @@
+   border-radius: 8px;
+   background: rgba(3, 12, 28, 0.6);
+   cursor: pointer;
+-  transition: border-color 0.2s, background-color 0.2s;
++  transition:
++    border-color 0.2s,
++    background-color 0.2s;
+ }
+ 
+ .prein__plan input {
+@@ -466,3 +468,41 @@
+     margin-top: 0.5rem;
+   }
+ }
++
++/* Teléfono en el formato de Wompi: indicativo aparte */
++.prein__telefono {
++  display: grid;
++  grid-template-columns: minmax(5.5rem, 7rem) 1fr;
++  gap: 0.75rem;
++  align-items: start;
++}
++
++/* Pago con Wompi (en la confirmación) */
++.prein__pago {
++  margin-top: 1.25rem;
++  padding: 1rem 1.25rem 1.25rem;
++  border: 1px solid var(--line-strong);
++  border-radius: 6px;
++}
++
++.prein__listo .prein__pago h3 {
++  margin-top: 0;
++}
++
++.prein__pago .btn {
++  margin-top: 1rem;
++}
++
++.prein__pago-estado {
++  margin: 0.75rem 0 0;
++  color: var(--ink);
++}
++
++.prein__pago-estado:empty {
++  display: none;
++}
++
++.prein__pago-estado.is-ok {
++  color: var(--gold-200);
++  font-weight: 600;
++}
+diff --git a/frontend/vite.config.js b/frontend/vite.config.js
+index 9d1138f..130ccd0 100644
+--- a/frontend/vite.config.js
++++ b/frontend/vite.config.js
+@@ -3,5 +3,6 @@ import react from '@vitejs/plugin-react'
+ 
+ export default defineConfig({
+   plugins: [react()],
+-  server: { port: 5173 },
++  // /api va al backend (cd backend && npm run dev), así no hace falta CORS en desarrollo
++  server: { port: 5173, proxy: { '/api': 'http://localhost:3000' } },
+ })
+-- 
+2.43.0
+

@@ -47,6 +47,19 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 - `pruebas/idioma.test.js` revisa que cada texto en español tenga su versión en inglés y que no cambie ningún dato.
 - Toca todos los componentes de Adam, pero solo para cambiar el texto fijo por `ui.…`; su diseño y su lógica quedan igual.
 
+## Pago con Wompi en modo sandbox (pruebas, sin dinero real)
+
+- Los datos del pagador siguen el formato de Wompi: indicativo aparte del teléfono y documento CC, CE, PP, DNI u OTHER.
+- `backend/src/`: API en Express.
+  - `POST /api/preinscripciones` guarda la preinscripción y da el código.
+  - `POST /api/preinscripciones/:codigo/pago` da monto, referencia y **firma de integridad**. La firma se calcula en el servidor, así el secreto nunca llega al navegador.
+  - `POST /api/preinscripciones/:codigo/verificar` confirma la transacción con el API de Wompi.
+  - `POST /api/wompi/eventos` es el webhook, y revisa el checksum.
+- El precio y las reglas se leen de `frontend/src/` y no se repiten. Si las llaves no son de sandbox, el servidor no arranca.
+- Las preinscripciones se guardan en `backend/datos/preinscripciones.json`, que está fuera de git. **Para producción hay que pasarlas a una base de datos.**
+- Las llaves van en `backend/.env`, que no se sube a GitHub. El modelo de variables está en `backend/.env.example`.
+- Pruebas: `cd backend && npm test` (5).
+
 ## Cambios en archivos de Adam (Sprint 1, por la fecha nueva: 19 de agosto de 2027, un solo día)
 
 - `data/congreso.js`:
@@ -65,7 +78,7 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 4. En Reglas, descargar el formato para autores.
 5. Preinscripción: abrirla desde el hero y desde una tarifa, enviar vacío (salen los errores), cambiar de tarifa, llenar y enviar (sale la confirmación). Cerrar con Esc.
 6. Inglés: tocar «EN» en el menú, recorrer la página y la preinscripción, y volver con «ES».
-7. `npm run build` y `npx -y -p vitest vitest run pruebas` (29 pruebas).
+7. `npm run build` y `npx -y -p vitest vitest run pruebas` (30 pruebas). Para el pago: `cd backend && npm install && npm run dev` con las llaves en `backend/.env`, y pagar con la tarjeta de prueba 4242 4242 4242 4242.
 
 ## Pendiente (no es del código)
 
@@ -73,7 +86,8 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 - HU-08: permiso de la Presidencia de la Rama para usar los logos, y el enlace de la Rama. En `data/congreso.js` hay un comentario que dice «no se usa el logo de IEEE ni el de ninguna sociedad»: confirmar si eso aplica también a la franja de avales.
 - HU-09: fecha de apertura de la convocatoria (sale «Por definir»).
 - HU-10: idioma y máximo de autores (Comité científico) y PDF de reglas. El formato para autores trae tres indicaciones para que el comité las confirme: versión anónima para la revisión doble ciego, aval de ética si hay datos de personas e imágenes de al menos 300 ppp.
-- HU-18 a HU-21: definir con Laura a dónde llegan las preinscripciones (el backend todavía no tiene código) y que Jurídica apruebe el aviso de privacidad.
+- Wompi: llaves de sandbox de la cuenta de comercio que vaya a cobrar (la Universidad), URL de eventos (webhook) cuando el backend esté publicado, y base de datos en lugar del archivo JSON. Revisar con Laura que el backend le sirva así.
+- HU-18 a HU-21: que Jurídica apruebe el aviso de privacidad.
 - HU-40: revisar la traducción con alguien del comité. El logo del menú y el formato para autores siguen en español.
 - Sede: el mapa busca «Universidad Simón Bolívar Sede 3, Barranquilla». Con la dirección marcaba el Teatro José Consuegra Higgins.
 
