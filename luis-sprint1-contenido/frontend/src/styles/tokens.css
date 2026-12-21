@@ -8,4 +8,11 @@
   --color-light:#E0F2FE;
   --font-display:"Plus Jakarta Sans",Inter,sans-serif; /* 800 en titulares */
   --font-sans:Inter,sans-serif;
+
+  /* Colores exactos del logo (rellenos y titulares grandes; no para texto pequeño sobre blanco) */
+  --logo-navy:#072856;
+  --logo-blue:#0486C9;
+  --logo-blue-on-dark:#3DB8F2;
+  --logo-sun-light:#FDC764;
+  --logo-sun:#FDB023;
 }

@@ -12,6 +12,7 @@ export type FechaClave = {
 
 // Fuente: Paquete Webmasters, datos-del-congreso.md (28 nov 2026).
 // Actualización del equipo (21 dic 2026): el congreso pasa al 19 de agosto de 2027, un solo día.
+// OJO: el Paquete Webmasters del 4 dic 2026 dice 26 al 28 de agosto; el equipo decidió usar el 19 de agosto.
 export const fechasClave: FechaClave[] = [
   { id: 'apertura', titulo: 'Apertura de la convocatoria (propuesta: febrero de 2027)', fecha: 'PENDIENTE' },
   { id: 'inicio-revision', titulo: 'Empieza la revisión y la notificación continua', fecha: '2027-03-14' },
