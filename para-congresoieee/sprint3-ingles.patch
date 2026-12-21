@@ -1,0 +1,2104 @@
+From 60459421720ad42fae013e9036cc1adc9f790ad2 Mon Sep 17 00:00:00 2001
+From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 18:59:09 +0000
+Subject: [PATCH] =?UTF-8?q?feat(i18n):=20versi=C3=B3n=20en=20ingl=C3=A9s?=
+ =?UTF-8?q?=20de=20toda=20la=20p=C3=A1gina=20(HU-40)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Botón ES/EN en el menú (también en móvil). Recarga con ?lang=en o ?lang=es,
+  conserva la sección y recuerda la elección para la próxima visita.
+- Ajusta <html lang>, el título y la descripción al idioma.
+- Textos de la interfaz en src/i18n/ui.js; datos en inglés en src/data/en/
+  (toman fechas, precios e ids de los archivos en español, así no se duplican).
+- Fechas y precios con formato en inglés (August 19, 2027 · $55,000).
+- Preinscripción traducida; el aviso de privacidad aclara que es traducción
+  no oficial y que prevalece el español. Envía también el idioma elegido.
+- "PENDING" se marca igual que "PENDIENTE".
+- Pruebas: pruebas/idioma.test.js revisa que no falte ningún texto ni cambie ningún dato.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
+---
+ frontend/pruebas/idioma.test.js            | 121 +++++++++
+ frontend/src/App.jsx                       |   5 +-
+ frontend/src/components/Avales.jsx         |   7 +-
+ frontend/src/components/CambioIdioma.jsx   |  37 +++
+ frontend/src/components/Capitulos.jsx      |  29 ++-
+ frontend/src/components/Cifras.jsx         |   5 +-
+ frontend/src/components/Conferencistas.jsx |  15 +-
+ frontend/src/components/Congreso.jsx       |  19 +-
+ frontend/src/components/ConvergenceMap.jsx |   2 +-
+ frontend/src/components/Countdown.jsx      |  18 +-
+ frontend/src/components/FechasClave.jsx    |  14 +-
+ frontend/src/components/Hero.jsx           |  29 ++-
+ frontend/src/components/Navbar.jsx         |  28 +-
+ frontend/src/components/Pendiente.jsx      |   3 +-
+ frontend/src/components/Preguntas.jsx      |  15 +-
+ frontend/src/components/Preinscripcion.jsx |  12 +-
+ frontend/src/components/Reglas.jsx         |  26 +-
+ frontend/src/components/Sede.jsx           |  21 +-
+ frontend/src/components/Tarifas.jsx        |  47 ++--
+ frontend/src/data/en/avales.js             |  17 ++
+ frontend/src/data/en/congreso.js           | 146 +++++++++++
+ frontend/src/data/en/fechas.js             |  14 +
+ frontend/src/data/en/preinscripcion.js     | 105 ++++++++
+ frontend/src/data/en/reglas.js             |  33 +++
+ frontend/src/data/en/sede.js               |  19 ++
+ frontend/src/data/fechas.js                |  39 ++-
+ frontend/src/data/pendiente.js             |   5 +-
+ frontend/src/i18n/contenido.js             |  44 ++++
+ frontend/src/i18n/documento.js             |   9 +
+ frontend/src/i18n/idioma.js                |  52 ++++
+ frontend/src/i18n/ui.js                    | 287 +++++++++++++++++++++
+ frontend/src/lib/format.js                 |   6 +-
+ frontend/src/main.jsx                      |   5 +
+ frontend/src/styles/idioma.css             |  63 +++++
+ 34 files changed, 1148 insertions(+), 149 deletions(-)
+ create mode 100644 frontend/pruebas/idioma.test.js
+ create mode 100644 frontend/src/components/CambioIdioma.jsx
+ create mode 100644 frontend/src/data/en/avales.js
+ create mode 100644 frontend/src/data/en/congreso.js
+ create mode 100644 frontend/src/data/en/fechas.js
+ create mode 100644 frontend/src/data/en/preinscripcion.js
+ create mode 100644 frontend/src/data/en/reglas.js
+ create mode 100644 frontend/src/data/en/sede.js
+ create mode 100644 frontend/src/i18n/contenido.js
+ create mode 100644 frontend/src/i18n/documento.js
+ create mode 100644 frontend/src/i18n/idioma.js
+ create mode 100644 frontend/src/i18n/ui.js
+ create mode 100644 frontend/src/styles/idioma.css
+
+diff --git a/frontend/pruebas/idioma.test.js b/frontend/pruebas/idioma.test.js
+new file mode 100644
+index 0000000..7eed244
+--- /dev/null
++++ b/frontend/pruebas/idioma.test.js
+@@ -0,0 +1,121 @@
++// HU-40 · Versión en inglés: que no falte ningún texto ni cambie ningún dato.
++import { describe, expect, it } from 'vitest'
++import { detectarIdioma, enlaceIdioma } from '../src/i18n/idioma.js'
++import { textosUI } from '../src/i18n/ui.js'
++import { formatearFecha, formatearRango, fechasClave as fechasEs } from '../src/data/fechas.js'
++import { esPendiente } from '../src/data/pendiente.js'
++import * as congresoEs from '../src/data/congreso.js'
++import * as congresoEn from '../src/data/en/congreso.js'
++import { fechasClave as fechasEn } from '../src/data/en/fechas.js'
++import { reglas as reglasEs } from '../src/data/reglas.js'
++import { reglas as reglasEn } from '../src/data/en/reglas.js'
++import { sede as sedeEs } from '../src/data/sede.js'
++import { sede as sedeEn } from '../src/data/en/sede.js'
++import { avales as avalesEs } from '../src/data/avales.js'
++import { avales as avalesEn, TITULOS_TIPO } from '../src/data/en/avales.js'
++import { textos as preinEs } from '../src/data/preinscripcion.js'
++import { textos as preinEn } from '../src/data/en/preinscripcion.js'
++
++/** Todas las rutas de claves de un objeto: { a: { b: 1 } } → ['a', 'a.b']. */
++function claves(obj, prefijo = '') {
++  return Object.entries(obj).flatMap(([k, v]) => {
++    const ruta = prefijo + k
++    const hijo = v && typeof v === 'object' && !Array.isArray(v) ? claves(v, ruta + '.') : []
++    return [ruta, ...hijo]
++  })
++}
++
++/** Mismo largo en cada lista y mismo tipo en cada valor. */
++function mismaForma(a, b, ruta = '') {
++  for (const k of Object.keys(a)) {
++    const [va, vb] = [a[k], b[k]]
++    expect(typeof vb, `${ruta}${k}`).toBe(typeof va)
++    if (Array.isArray(va)) expect(vb.length, `${ruta}${k}`).toBe(va.length)
++    else if (va && typeof va === 'object') mismaForma(va, vb, `${ruta}${k}.`)
++  }
++}
++
++describe('Elección del idioma', () => {
++  it('usa ?lang=, si no lo guardado y si no español', () => {
++    expect(detectarIdioma('?lang=en', null)).toBe('en')
++    expect(detectarIdioma('?lang=es', 'en')).toBe('es')
++    expect(detectarIdioma('', 'en')).toBe('en')
++    expect(detectarIdioma('?lang=fr', null)).toBe('es')
++    expect(detectarIdioma('', null)).toBe('es')
++  })
++
++  it('el enlace al otro idioma conserva la sección, menos la ventana de preinscripción', () => {
++    expect(enlaceIdioma('en', { hash: '#tarifas' })).toBe('?lang=en#tarifas')
++    expect(enlaceIdioma('es', { hash: '#preinscripcion' })).toBe('?lang=es')
++    expect(enlaceIdioma('en', { hash: '' })).toBe('?lang=en')
++  })
++})
++
++describe('Textos de la interfaz', () => {
++  it('cada texto en español tiene su versión en inglés', () => {
++    expect(claves(textosUI.en)).toEqual(claves(textosUI.es))
++    mismaForma(textosUI.es, textosUI.en)
++  })
++
++  it('la preinscripción tiene todos sus textos en inglés', () => {
++    expect(claves(preinEn)).toEqual(claves(preinEs))
++    mismaForma(preinEs, preinEn)
++    expect(preinEn.resumenErrores(2)).toBe('Check 2 fields before sending:')
++  })
++})
++
++describe('Datos en inglés', () => {
++  it('mismos ids, precios, fechas y cifras; solo cambian los textos', () => {
++    const ids = (l) => l.map((x) => x.id)
++    for (const k of ['pilares', 'capitulos', 'tarifas', 'notasTarifas', 'navLinks', 'cifras']) {
++      expect(ids(congresoEn[k]), k).toEqual(ids(congresoEs[k]))
++    }
++    expect(congresoEn.tarifas.map((t) => [t.preventa, t.regular])).toEqual(
++      congresoEs.tarifas.map((t) => [t.preventa, t.regular]),
++    )
++    expect(congresoEn.cifras.map((c) => c.valor)).toEqual(congresoEs.cifras.map((c) => c.valor))
++    expect(congresoEn.congreso.fechaISO).toBe(congresoEs.congreso.fechaISO)
++    expect(congresoEn.INICIO_REGULAR).toBe(congresoEs.INICIO_REGULAR)
++    expect(congresoEn.preguntas).toHaveLength(congresoEs.preguntas.length)
++    expect(Object.keys(congresoEn.periodos)).toEqual(Object.keys(congresoEs.periodos))
++  })
++
++  it('ningún texto quedó sin traducir (undefined)', () => {
++    const listas = [
++      congresoEn.pilares.map((p) => p.titulo),
++      congresoEn.capitulos.map((c) => c.tema),
++      congresoEn.tarifas.map((t) => t.categoria),
++      congresoEn.notasTarifas.map((n) => n.texto),
++      congresoEn.navLinks.map((l) => l.label),
++      fechasEn.map((f) => f.titulo),
++      Object.values(TITULOS_TIPO),
++    ]
++    for (const l of listas) l.forEach((t) => expect(typeof t).toBe('string'))
++  })
++
++  it('fechas, reglas, sede y avales conservan los datos', () => {
++    expect(fechasEn.map((f) => [f.id, f.fecha, f.fechaFin])).toEqual(fechasEs.map((f) => [f.id, f.fecha, f.fechaFin]))
++    expect(reglasEn.map((b) => b.puntos.length)).toEqual(reglasEs.map((b) => b.puntos.length))
++    expect(sedeEn.direccionCalle).toBe(sedeEs.direccionCalle)
++    expect(sedeEn.busquedaMapa).toBe(sedeEs.busquedaMapa)
++    expect(sedeEn.aforo).toBe(sedeEs.aforo)
++    expect(sedeEn.indicaciones).toHaveLength(sedeEs.indicaciones.length)
++    expect(avalesEn.map((a) => [a.id, a.url, a.logo])).toEqual(avalesEs.map((a) => [a.id, a.url, a.logo]))
++  })
++
++  it('lo pendiente sigue marcado en inglés', () => {
++    expect(esPendiente('PENDING: language of the papers')).toBe(true)
++    expect(reglasEn.flatMap((b) => b.puntos).filter(esPendiente)).toHaveLength(
++      reglasEs.flatMap((b) => b.puntos).filter(esPendiente).length,
++    )
++  })
++})
++
++describe('Fechas en inglés', () => {
++  it('se escriben como en inglés', () => {
++    expect(formatearFecha('2027-08-19', 'en-US')).toBe('August 19, 2027')
++    expect(formatearRango('2027-08-26', '2027-08-28', 'en-US')).toBe('August 26–28, 2027')
++    expect(formatearRango('2027-06-30', '2027-07-02', 'en-US')).toBe('June 30, 2027 to July 2, 2027')
++    expect(formatearFecha('PENDIENTE', 'en-US')).toBe('To be confirmed')
++  })
++})
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 0bff822..ed4ead0 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -1,4 +1,5 @@
+-﻿import { capitulos } from './data/congreso.js'
++﻿import { capitulos } from './i18n/contenido.js'
++import { ui } from './i18n/ui.js'
+ import Navbar from './components/Navbar.jsx'
+ import Hero from './components/Hero.jsx'
+ import Marquee from './components/Marquee.jsx'
+@@ -17,7 +18,7 @@ export default function App() {
+   return (
+     <>
+       <a className="skip-link" href="#contenido">
+-        Saltar al contenido
++        {ui.documento.saltar}
+       </a>
+       <Navbar />
+       <main id="contenido" tabIndex={-1}>
+diff --git a/frontend/src/components/Avales.jsx b/frontend/src/components/Avales.jsx
+index d7a5ec5..76928eb 100644
+--- a/frontend/src/components/Avales.jsx
++++ b/frontend/src/components/Avales.jsx
+@@ -1,4 +1,5 @@
+-import { avales, agruparPorTipo, TITULOS_TIPO } from '../data/avales.js'
++import { avales, agruparPorTipo, TITULOS_TIPO } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import { esPendiente } from '../data/pendiente.js'
+ import Pendiente from './Pendiente.jsx'
+ import Reveal from './Reveal.jsx'
+@@ -11,7 +12,7 @@ import Seccion from './Seccion.jsx'
+ export default function Avales() {
+   const grupos = agruparPorTipo(avales)
+   return (
+-    <Seccion id="avales" index="07" etiqueta="Avales" titulo="Avales y" acento="aliados">
++    <Seccion id="avales" index="07" etiqueta={ui.avales.etiqueta} titulo={ui.avales.titulo} acento={ui.avales.acento}>
+       {grupos.map((g) => (
+         <div key={g.tipo} className="avales__grupo">
+           <h3 className="avales__titulo">{TITULOS_TIPO[g.tipo]}</h3>
+@@ -36,7 +37,7 @@ export default function Avales() {
+                       href={a.url}
+                       target="_blank"
+                       rel="noopener noreferrer"
+-                      aria-label={`${a.nombre} (abre en otra pestaña)`}
++                      aria-label={ui.avales.externo(a.nombre)}
+                     >
+                       {contenido}
+                     </a>
+diff --git a/frontend/src/components/CambioIdioma.jsx b/frontend/src/components/CambioIdioma.jsx
+new file mode 100644
+index 0000000..bbbfde3
+--- /dev/null
++++ b/frontend/src/components/CambioIdioma.jsx
+@@ -0,0 +1,37 @@
++import { enlaceIdioma } from '../i18n/idioma.js'
++import { ui } from '../i18n/ui.js'
++
++/**
++ * HU-40 · Enlace al otro idioma. Recarga la página con ?lang=en o ?lang=es
++ * y conserva la sección en la que estaba la persona (#tarifas, por ejemplo).
++ * Lleva lang y hrefLang del otro idioma para que el lector de pantalla lo pronuncie bien.
++ */
++export default function CambioIdioma({ className = '' }) {
++  const { otro, corto, nombre, ayuda } = ui.idioma
++  return (
++    <a
++      className={`idioma ${className}`}
++      href={enlaceIdioma(otro)}
++      hrefLang={otro}
++      lang={otro}
++      title={ayuda}
++      aria-label={ayuda}
++      onClick={(e) => {
++        // Se calcula al hacer clic, así incluye la sección actual
++        e.preventDefault()
++        window.location.assign(enlaceIdioma(otro))
++      }}
++    >
++      <span className="idioma__icono" aria-hidden="true">
++        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
++          <circle cx="12" cy="12" r="9" />
++          <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
++        </svg>
++      </span>
++      <span aria-hidden="true">{corto}</span>
++      <span className="idioma__nombre" aria-hidden="true">
++        {nombre}
++      </span>
++    </a>
++  )
++}
+diff --git a/frontend/src/components/Capitulos.jsx b/frontend/src/components/Capitulos.jsx
+index 58b5e3c..0c03bfe 100644
+--- a/frontend/src/components/Capitulos.jsx
++++ b/frontend/src/components/Capitulos.jsx
+@@ -1,5 +1,6 @@
+ import { useState } from 'react'
+-import { capitulos, pilares } from '../data/congreso.js'
++import { capitulos, pilares } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import { useInView } from '../hooks/useInView.js'
+ import { spotlight } from '../lib/spotlight.js'
+ import SectionHead from './SectionHead.jsx'
+@@ -48,17 +49,19 @@ function Capitulo({ c, state, hovered, onHover }) {
+       </div>
+       <p className="cap__name">{c.nombre}</p>
+       <p className="cap__tema">
+-        <span className="cap__label">Tema</span>
++        <span className="cap__label">{ui.capitulos.tema}</span>
+         <span>{c.tema}</span>
+       </p>
+       <p className="cap__pilar">
+-        <span className="cap__label">Pilar {indice(c.pilar)}</span>
++        <span className="cap__label">
++          {ui.capitulos.pilar} {indice(c.pilar)}
++        </span>
+         <span>
+           {pilar.titulo}
+           {aporta && (
+             <span className="cap__aporta">
+               {' '}
+-              · también aporta al pilar {indice(c.aporta)}
++              · {ui.capitulos.aporta(indice(c.aporta))}
+             </span>
+           )}
+         </span>
+@@ -79,8 +82,8 @@ export default function Capitulos() {
+   const propios = capitulos.filter((c) => c.pilar === filtro).length
+   const aportan = capitulos.filter((c) => c.aporta === filtro).length
+   const mensaje = elegido
+-    ? `Resaltados ${propios} capítulos del pilar ${elegido.titulo}${aportan ? ` y ${aportan} que también aportan` : ''}.`
+-    : `Se muestran los ${capitulos.length} capítulos.`
++    ? ui.capitulos.resaltados(propios, elegido.titulo, aportan)
++    : ui.capitulos.mostrados(capitulos.length)
+ 
+   return (
+     <section id="capitulos" data-nav="congreso" className="sec sec--capitulos" aria-labelledby="capitulos-title">
+@@ -89,10 +92,10 @@ export default function Capitulos() {
+         <SectionHead
+           id="capitulos-title"
+           index="01.2"
+-          label="Capítulos y sociedades"
+-          title="Ocho capítulos,"
+-          accent="una misma pregunta"
+-          lead="Cada capítulo técnico aporta un tema al congreso. Elige un pilar para ver qué capítulos lo forman y cómo convergen hacia el centro."
++          label={ui.capitulos.etiqueta}
++          title={ui.capitulos.titulo}
++          accent={ui.capitulos.acento}
++          lead={ui.capitulos.entrada}
+         />
+ 
+         <div className="caps">
+@@ -101,7 +104,7 @@ export default function Capitulos() {
+               <ConvergenceMap ref={mapRef} live={mapLive} capState={mapa.cap} pilState={mapa.pil} onHover={setHover} />
+             </div>
+ 
+-            <div className="filters" role="group" aria-label="Resaltar capítulos por pilar">
++            <div className="filters" role="group" aria-label={ui.capitulos.filtros}>
+               <button
+                 type="button"
+                 className="filter"
+@@ -112,7 +115,7 @@ export default function Capitulos() {
+                 <span className="filter__n" aria-hidden="true">
+                   00
+                 </span>
+-                <span className="filter__label">Todos los capítulos</span>
++                <span className="filter__label">{ui.capitulos.todos}</span>
+                 <span className="filter__count">{capitulos.length}</span>
+               </button>
+               {pilares.map((p, i) => {
+@@ -144,7 +147,7 @@ export default function Capitulos() {
+             </p>
+           </Reveal>
+ 
+-          <ul className="caps__grid" aria-label="Capítulos participantes">
++          <ul className="caps__grid" aria-label={ui.capitulos.lista}>
+             {capitulos.map((c, i) => (
+               <Reveal as="li" key={c.id} delay={i % 2}>
+                 <Capitulo c={c} state={tarjetas.cap[c.id]} hovered={hover === c.id} onHover={setHover} />
+diff --git a/frontend/src/components/Cifras.jsx b/frontend/src/components/Cifras.jsx
+index 806e71d..f13e622 100644
+--- a/frontend/src/components/Cifras.jsx
++++ b/frontend/src/components/Cifras.jsx
+@@ -1,4 +1,5 @@
+-import { cifras } from '../data/congreso.js'
++import { cifras } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import { useInView } from '../hooks/useInView.js'
+ import { useCountUp } from '../hooks/useCountUp.js'
+ import HudFrame from './HudFrame.jsx'
+@@ -47,7 +48,7 @@ export default function Cifras() {
+ 
+   return (
+     <HudFrame className="cifras" ref={ref} data-in={inView || undefined}>
+-      <ul className="cifras__list" aria-label="Cifras clave del congreso">
++      <ul className="cifras__list" aria-label={ui.congreso.cifras}>
+         {cifras.map((c, i) => (
+           <Cifra key={c.id} {...c} active={inView} delay={i * 140} />
+         ))}
+diff --git a/frontend/src/components/Conferencistas.jsx b/frontend/src/components/Conferencistas.jsx
+index a982a43..80cf429 100644
+--- a/frontend/src/components/Conferencistas.jsx
++++ b/frontend/src/components/Conferencistas.jsx
+@@ -1,5 +1,6 @@
+ import { useState } from 'react'
+-import { conferencistas } from '../data/conferencistas.js'
++import { conferencistas } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import HudFrame from './HudFrame.jsx'
+ import Reveal from './Reveal.jsx'
+ import Pendiente from './Pendiente.jsx'
+@@ -20,7 +21,7 @@ function Ponente({ c }) {
+       <img
+         className="ponente__foto"
+         src={c.foto || FOTO_GENERICA}
+-        alt={`Foto de ${c.nombre}`}
++        alt={ui.conferencistas.foto(c.nombre)}
+         loading="lazy"
+         onError={(e) => {
+           e.currentTarget.src = FOTO_GENERICA
+@@ -42,7 +43,7 @@ function Ponente({ c }) {
+         aria-controls={idBio}
+         onClick={() => setAbierta((v) => !v)}
+       >
+-        {abierta ? 'Ocultar biografía' : 'Ver biografía'}
++        {abierta ? ui.conferencistas.ocultarBio : ui.conferencistas.verBio}
+       </button>
+       <p id={idBio} className="ponente__bio" hidden={!abierta}>
+         <Pendiente texto={c.biografia} />
+@@ -58,14 +59,14 @@ export default function Conferencistas() {
+       id="conferencistas"
+       nav="programa"
+       index="03"
+-      etiqueta="Conferencistas"
+-      titulo="Conferencistas"
+-      acento="invitados"
++      etiqueta={ui.conferencistas.etiqueta}
++      titulo={ui.conferencistas.titulo}
++      acento={ui.conferencistas.acento}
+     >
+       {conferencistas.length === 0 ? (
+         <Reveal>
+           <HudFrame className="ponentes__pronto">
+-            <p className="ponentes__pronto-texto">Próximamente anunciaremos a los conferencistas invitados.</p>
++            <p className="ponentes__pronto-texto">{ui.conferencistas.pronto}</p>
+           </HudFrame>
+         </Reveal>
+       ) : (
+diff --git a/frontend/src/components/Congreso.jsx b/frontend/src/components/Congreso.jsx
+index 5dc369c..063b142 100644
+--- a/frontend/src/components/Congreso.jsx
++++ b/frontend/src/components/Congreso.jsx
+@@ -1,4 +1,5 @@
+-import { capitulos, congreso, pilares } from '../data/congreso.js'
++import { capitulos, congreso, pilares } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import { spotlight } from '../lib/spotlight.js'
+ import SectionHead from './SectionHead.jsx'
+ import Cifras from './Cifras.jsx'
+@@ -16,7 +17,9 @@ function Pilar({ pilar, n }) {
+   return (
+     <article className={`pilar card tone-${pilar.id}`} onPointerMove={spotlight} aria-labelledby={`pilar-${pilar.id}`}>
+       <div className="pilar__top">
+-        <span className="pilar__index">Pilar {n}</span>
++        <span className="pilar__index">
++          {ui.congreso.pilar} {n}
++        </span>
+         <span className="pilar__icon">
+           <Icono />
+         </span>
+@@ -25,7 +28,7 @@ function Pilar({ pilar, n }) {
+         {pilar.titulo}
+       </h3>
+       <p className="pilar__text">{pilar.descripcion}</p>
+-      <ul className="pilar__chips" aria-label={`Capítulos del pilar ${n}`}>
++      <ul className="pilar__chips" aria-label={ui.congreso.chips(n)}>
+         {propios.map((c) => (
+           <li key={c.id}>
+             <a className="chip" href={`#cap-${c.id}`}>
+@@ -38,7 +41,7 @@ function Pilar({ pilar, n }) {
+             <span className="pilar__plus" aria-hidden="true">
+               +
+             </span>
+-            <span className="sr-only">También aportan:</span>
++            <span className="sr-only">{ui.congreso.tambien}</span>
+             {aportan.map((c) => (
+               <a key={c.id} className="chip chip--soft" href={`#cap-${c.id}`}>
+                 {c.sigla}
+@@ -62,9 +65,9 @@ export default function Congreso() {
+         <SectionHead
+           id="congreso-title"
+           index="01"
+-          label="El congreso"
+-          title="Un solo congreso,"
+-          accent="tres pilares"
++          label={ui.congreso.etiqueta}
++          title={ui.congreso.titulo}
++          accent={ui.congreso.acento}
+           lead={congreso.enfoque}
+         />
+ 
+@@ -72,7 +75,7 @@ export default function Congreso() {
+ 
+         <Manifesto text={congreso.pregunta} highlight={congreso.preguntaDestacadas} />
+ 
+-        <ul className="pilares" aria-label="Pilares temáticos">
++        <ul className="pilares" aria-label={ui.congreso.pilares}>
+           {pilares.map((p, i) => (
+             <Reveal as="li" key={p.id} delay={i} className="pilares__item">
+               <Pilar pilar={p} n={String(i + 1).padStart(2, '0')} />
+diff --git a/frontend/src/components/ConvergenceMap.jsx b/frontend/src/components/ConvergenceMap.jsx
+index 014d813..d2e66f5 100644
+--- a/frontend/src/components/ConvergenceMap.jsx
++++ b/frontend/src/components/ConvergenceMap.jsx
+@@ -1,4 +1,4 @@
+-import { capitulos, pilares } from '../data/congreso.js'
++import { capitulos, pilares } from '../i18n/contenido.js'
+ 
+ /**
+  * Mapa de convergencia: los 8 capítulos (anillo exterior) se conectan con su
+diff --git a/frontend/src/components/Countdown.jsx b/frontend/src/components/Countdown.jsx
+index 5151124..3e2db1e 100644
+--- a/frontend/src/components/Countdown.jsx
++++ b/frontend/src/components/Countdown.jsx
+@@ -1,5 +1,6 @@
+ import { useCountdown } from '../hooks/useCountdown.js'
+ import HudFrame from './HudFrame.jsx'
++import { ui } from '../i18n/ui.js'
+ 
+ const pad = (n, len = 2) => String(n).padStart(len, '0')
+ 
+@@ -35,31 +36,32 @@ export default function Countdown({ iso, hora }) {
+   if (total === 0) {
+     return (
+       <div className="cd cd--done" role="status">
+-        <p className="cd__done">¡El congreso ya comenzó!</p>
++        <p className="cd__done">{ui.cuenta.comenzo}</p>
+       </div>
+     )
+   }
+ 
+-  const label = `Faltan ${days} días, ${hours} horas y ${minutes} minutos para la inauguración`
++  const label = ui.cuenta.faltan(days, hours, minutes)
++  const [uDias, uHoras, uMin, uSeg] = ui.cuenta.unidades
+ 
+   return (
+     <div className="cd" role="timer" aria-label={label}>
+       <p className="cd__kicker" aria-hidden="true">
+         <span className="cd__live" />
+         <span>
+-          Inauguración
+-          <span className="cd__in"> en</span>
++          {ui.cuenta.inauguracion}
++          <span className="cd__in">{ui.cuenta.en}</span>
+           <span className="cd__when"> · {hora} (UTC−5)</span>
+         </span>
+       </p>
+       <div className="cd__row" aria-hidden="true">
+-        <Unit value={pad(days, days > 99 ? 3 : 2)} label="Días" />
++        <Unit value={pad(days, days > 99 ? 3 : 2)} label={uDias} />
+         <span className="cd__sep">:</span>
+-        <Unit value={pad(hours)} label="Horas" />
++        <Unit value={pad(hours)} label={uHoras} />
+         <span className="cd__sep">:</span>
+-        <Unit value={pad(minutes)} label="Min" />
++        <Unit value={pad(minutes)} label={uMin} />
+         <span className="cd__sep">:</span>
+-        <Unit value={pad(seconds)} label="Seg" />
++        <Unit value={pad(seconds)} label={uSeg} />
+       </div>
+     </div>
+   )
+diff --git a/frontend/src/components/FechasClave.jsx b/frontend/src/components/FechasClave.jsx
+index 397e043..a858149 100644
+--- a/frontend/src/components/FechasClave.jsx
++++ b/frontend/src/components/FechasClave.jsx
+@@ -1,8 +1,10 @@
+-import { fechasClave, calcularEstados, formatearRango, hoyEnColombia } from '../data/fechas.js'
++import { calcularEstados, formatearRango, hoyEnColombia } from '../data/fechas.js'
++import { fechasClave } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import Reveal from './Reveal.jsx'
+ import Seccion from './Seccion.jsx'
+ 
+-const ETIQUETA = { vencida: 'Cerrada', proxima: 'Próxima', futura: '', pendiente: '' }
++const ETIQUETA = ui.fechas.estado
+ 
+ /** HU-09. `hoy` solo sirve para probar otra fecha ('AAAA-MM-DD'). */
+ export default function FechasClave({ hoy = hoyEnColombia() }) {
+@@ -12,10 +14,10 @@ export default function FechasClave({ hoy = hoyEnColombia() }) {
+       id="convocatoria"
+       nav="convocatoria"
+       index="02"
+-      etiqueta="Convocatoria"
+-      titulo="Fechas"
+-      acento="clave"
+-      entrada="Todas las fechas van en hora de Colombia. La próxima se resalta sola."
++      etiqueta={ui.fechas.etiqueta}
++      titulo={ui.fechas.titulo}
++      acento={ui.fechas.acento}
++      entrada={ui.fechas.entrada}
+     >
+       <Reveal>
+         <ol className="fechas">
+diff --git a/frontend/src/components/Hero.jsx b/frontend/src/components/Hero.jsx
+index 0a2fece..83f748a 100644
+--- a/frontend/src/components/Hero.jsx
++++ b/frontend/src/components/Hero.jsx
+@@ -1,5 +1,6 @@
+ import { useRef } from 'react'
+-import { congreso } from '../data/congreso.js'
++import { congreso } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import { useReducedMotion } from '../hooks/useReducedMotion.js'
+ import ParticleField from './ParticleField.jsx'
+ import HeroVisual from './HeroVisual.jsx'
+@@ -56,7 +57,7 @@ export default function Hero() {
+ 
+       <div className="hero__stage">
+         <HudFrame className="hero__bracket hero__bracket--left">
+-          <span className="hero__kicker">// 3 pilares</span>
++          <span className="hero__kicker">{ui.hero.pilares}</span>
+           {congreso.pilares.map((p) => (
+             <span key={p}>{p}.</span>
+           ))}
+@@ -65,10 +66,12 @@ export default function Hero() {
+         <HeroVisual ref={coreRef} reduced={reduced} />
+ 
+         <HudFrame className="hero__bracket hero__bracket--right">
+-          <span className="hero__kicker">// fecha</span>
++          <span className="hero__kicker">{ui.hero.fecha}</span>
+           <span>{congreso.fechaTexto}.</span>
+           <span>{congreso.dias}.</span>
+-          <span>Inauguración {congreso.inauguracion} (UTC−5).</span>
++          <span>
++            {ui.hero.inauguracion} {congreso.inauguracion} (UTC−5).
++          </span>
+         </HudFrame>
+       </div>
+ 
+@@ -82,10 +85,10 @@ export default function Hero() {
+         <h1 id="hero-title" className="hero__h1">
+           <span className="sr-only">{congreso.nombre}</span>
+           <span className="hero__h1-line" aria-hidden="true">
+-            <ScrambleText text="TECNOLOGÍAS" delay={350} duration={1000} />
++            <ScrambleText text={ui.hero.titulo[0]} delay={350} duration={1000} />
+           </span>{' '}
+           <span className="hero__h1-line hero__h1-line--accent" aria-hidden="true">
+-            <ScrambleText text="CONVERGENTES" delay={520} duration={1100} />
++            <ScrambleText text={ui.hero.titulo[1]} delay={520} duration={1100} />
+           </span>
+         </h1>
+         <p className="hero__subtitle">{congreso.subtitulo}</p>
+@@ -100,11 +103,11 @@ export default function Hero() {
+         <InfoBox
+           className="hero__info hero__info--left"
+           icon={<GlobeIcon />}
+-          label="1.ª ed."
++          label={ui.hero.edicion}
+           lines={[
+-            `${congreso.cifras.dias} ${congreso.cifras.dias === 1 ? 'día' : 'días'} · ${congreso.cifras.capitulos} capítulos.`,
+-            'Memorias con ISBN + DOI.',
+-            'Pregrado y posgrado.',
++            ui.hero.resumen(congreso.cifras.dias, congreso.cifras.capitulos),
++            ui.hero.memorias,
++            ui.hero.niveles,
+           ]}
+         />
+ 
+@@ -112,13 +115,13 @@ export default function Hero() {
+           <Countdown iso={congreso.fechaISO} hora={congreso.inauguracion} />
+           <div className="hero__ctas">
+             <a className="btn btn--primary" href="#preinscripcion">
+-              <span className="btn__label">Preinscríbete</span>
++              <span className="btn__label">{ui.hero.cta}</span>
+               <span className="btn__icon" aria-hidden="true">
+                 <ArrowIcon />
+               </span>
+             </a>
+             <a className="btn btn--ghost" href="#convocatoria">
+-              <span className="btn__label">Ver convocatoria</span>
++              <span className="btn__label">{ui.hero.convocatoria}</span>
+             </a>
+           </div>
+         </div>
+@@ -126,7 +129,7 @@ export default function Hero() {
+         <InfoBox
+           className="hero__info hero__info--right"
+           icon={<CrosshairIcon />}
+-          label="Sede"
++          label={ui.hero.sede}
+           lines={[congreso.sede, congreso.ciudad, congreso.coordenadas]}
+         />
+       </div>
+diff --git a/frontend/src/components/Navbar.jsx b/frontend/src/components/Navbar.jsx
+index d493fba..b19bb40 100644
+--- a/frontend/src/components/Navbar.jsx
++++ b/frontend/src/components/Navbar.jsx
+@@ -1,6 +1,8 @@
+ import { useEffect, useRef, useState } from 'react'
+-import { navLinks } from '../data/congreso.js'
++import { navLinks } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import { ArrowIcon } from './Icons.jsx'
++import CambioIdioma from './CambioIdioma.jsx'
+ 
+ // Mismo corte que en nav.css: cuándo se usa el botón de menú
+ const MENU_QUERY = '(max-width: 60em), (max-aspect-ratio: 1249/1000)'
+@@ -82,13 +84,13 @@ export default function Navbar() {
+         <a href="#inicio" className="nav__brand" onClick={close}>
+           <img
+             src="/brand/logo-congreso-sin-fecha-blanco.svg"
+-            alt="I Congreso Internacional Tecnologías Convergentes y Diseño Responsable — inicio"
++            alt={ui.nav.logo}
+             width="1536"
+             height="596"
+           />
+         </a>
+ 
+-        <nav className="nav__links" aria-label="Principal">
++        <nav className="nav__links" aria-label={ui.nav.principal}>
+           <ul>
+             {navLinks.map((link) => (
+               <li key={link.id}>
+@@ -104,12 +106,16 @@ export default function Navbar() {
+           </ul>
+         </nav>
+ 
+-        <a className="nav__cta" href="#preinscripcion">
+-          Preinscríbete
+-          <span className="nav__cta-box" aria-hidden="true">
+-            [ <ArrowIcon /> ]
+-          </span>
+-        </a>
++        {/* HU-40: el cambio de idioma va junto al botón de preinscripción (y queda visible en móvil) */}
++        <div className="nav__fin">
++          <CambioIdioma className="nav__idioma" />
++          <a className="nav__cta" href="#preinscripcion">
++            {ui.nav.cta}
++            <span className="nav__cta-box" aria-hidden="true">
++              [ <ArrowIcon /> ]
++            </span>
++          </a>
++        </div>
+ 
+         <button
+           ref={toggleRef}
+@@ -119,7 +125,7 @@ export default function Navbar() {
+           aria-controls="menu-movil"
+           onClick={() => setOpen((o) => !o)}
+         >
+-          <span>{open ? 'Cerrar' : 'Menú'}</span>
++          <span>{open ? ui.nav.cerrar : ui.nav.menu}</span>
+           <span className="nav__burger" aria-hidden="true">
+             <i />
+             <i />
+@@ -145,7 +151,7 @@ export default function Navbar() {
+           ))}
+         </ul>
+         <a className="btn btn--primary btn--block" href="#preinscripcion" onClick={close}>
+-          <span className="btn__label">Preinscríbete</span>
++          <span className="btn__label">{ui.nav.cta}</span>
+           <span className="btn__icon" aria-hidden="true">
+             <ArrowIcon />
+           </span>
+diff --git a/frontend/src/components/Pendiente.jsx b/frontend/src/components/Pendiente.jsx
+index cf303f3..497b271 100644
+--- a/frontend/src/components/Pendiente.jsx
++++ b/frontend/src/components/Pendiente.jsx
+@@ -1,10 +1,11 @@
+ import { esPendiente } from '../data/pendiente.js'
++import { ui } from '../i18n/ui.js'
+ 
+ /** Muestra el valor, o un aviso visible si aún es PENDIENTE (dato sin confirmar). */
+ export default function Pendiente({ texto }) {
+   if (esPendiente(texto)) {
+     return (
+-      <span className="pendiente" title="Dato pendiente por confirmar">
++      <span className="pendiente" title={ui.pendiente}>
+         {texto}
+       </span>
+     )
+diff --git a/frontend/src/components/Preguntas.jsx b/frontend/src/components/Preguntas.jsx
+index 0ef69db..232b621 100644
+--- a/frontend/src/components/Preguntas.jsx
++++ b/frontend/src/components/Preguntas.jsx
+@@ -1,5 +1,6 @@
+ import { useState } from 'react'
+-import { preguntas } from '../data/congreso.js'
++import { preguntas } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import SectionHead from './SectionHead.jsx'
+ import Reveal from './Reveal.jsx'
+ import HudFrame from './HudFrame.jsx'
+@@ -29,10 +30,10 @@ export default function Preguntas() {
+           <SectionHead
+             id="preguntas-title"
+             index="05"
+-            label="Preguntas"
+-            title="Preguntas"
+-            accent="frecuentes"
+-            lead="Lo que más nos preguntan sobre el congreso, la inscripción y la publicación de trabajos."
++            label={ui.preguntas.etiqueta}
++            title={ui.preguntas.titulo}
++            accent={ui.preguntas.acento}
++            lead={ui.preguntas.entrada}
+           />
+           <Reveal delay={2}>
+             <HudFrame className="faq__contact">
+@@ -40,8 +41,8 @@ export default function Preguntas() {
+                 <ChatIcon />
+               </span>
+               <p>
+-                <strong>¿Otra duda?</strong>
+-                <span>Canales oficiales de contacto: próximamente.</span>
++                <strong>{ui.preguntas.otra}</strong>
++                <span>{ui.preguntas.contacto}</span>
+               </p>
+             </HudFrame>
+           </Reveal>
+diff --git a/frontend/src/components/Preinscripcion.jsx b/frontend/src/components/Preinscripcion.jsx
+index 6d9b838..18db249 100644
+--- a/frontend/src/components/Preinscripcion.jsx
++++ b/frontend/src/components/Preinscripcion.jsx
+@@ -1,6 +1,12 @@
+ import { useCallback, useEffect, useId, useRef, useState } from 'react'
+-import { INICIO_REGULAR, tarifas } from '../data/congreso.js'
+-import { AVISO_APROBADO, ENDPOINT_PREINSCRIPCION, textos as T } from '../data/preinscripcion.js'
++import {
++  AVISO_APROBADO,
++  ENDPOINT_PREINSCRIPCION,
++  INICIO_REGULAR,
++  tarifas,
++  textosPreinscripcion as T,
++} from '../i18n/contenido.js'
++import { idioma } from '../i18n/idioma.js'
+ import { esPendiente } from '../data/pendiente.js'
+ import { formatoCOP } from '../lib/format.js'
+ import {
+@@ -93,7 +99,7 @@ export default function Preinscripcion() {
+       return
+     }
+     setEstado('enviando')
+-    const datos = datosParaEnviar(form)
++    const datos = { ...datosParaEnviar(form), idioma }
+     const codigo = codigoPreinscripcion()
+     const modoPrueba = esPendiente(ENDPOINT_PREINSCRIPCION)
+     try {
+diff --git a/frontend/src/components/Reglas.jsx b/frontend/src/components/Reglas.jsx
+index d8a57fa..28704b5 100644
+--- a/frontend/src/components/Reglas.jsx
++++ b/frontend/src/components/Reglas.jsx
+@@ -1,4 +1,5 @@
+-import { reglas, ENLACE_GUIA_AUTORES, FORMATO_AUTORES, PDF_REGLAS } from '../data/reglas.js'
++import { reglas, ENLACE_GUIA_AUTORES, FORMATO_AUTORES, PDF_REGLAS } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import { esPendiente } from '../data/pendiente.js'
+ import HudFrame from './HudFrame.jsx'
+ import Pendiente from './Pendiente.jsx'
+@@ -13,10 +14,10 @@ export default function Reglas() {
+       id="reglas"
+       nav="convocatoria"
+       index="02.2"
+-      etiqueta="Reglas"
+-      titulo="Reglas de"
+-      acento="participación"
+-      entrada="Lo que necesitas saber antes de postular un trabajo o un póster."
++      etiqueta={ui.reglas.etiqueta}
++      titulo={ui.reglas.titulo}
++      acento={ui.reglas.acento}
++      entrada={ui.reglas.entrada}
+     >
+       <div className="reglas">
+         {reglas.map((b, n) => (
+@@ -36,27 +37,22 @@ export default function Reglas() {
+       </div>
+       <div className="seccion__acciones">
+         <a className="btn btn--ghost" href={ENLACE_GUIA_AUTORES}>
+-          <span className="btn__label">Plantilla y guía para autores</span>
++          <span className="btn__label">{ui.reglas.guia}</span>
+           <span className="btn__icon">
+             <ArrowIcon />
+           </span>
+         </a>
+-        <a
+-          className="btn btn--ghost"
+-          href={FORMATO_AUTORES}
+-          download
+-          aria-label="Descargar el formato para autores (documento de Word)"
+-        >
+-          <span className="btn__label">Formato para autores (Word)</span>
++        <a className="btn btn--ghost" href={FORMATO_AUTORES} download aria-label={ui.reglas.formatoAyuda}>
++          <span className="btn__label">{ui.reglas.formato}</span>
+           <span className="btn__icon">
+             <ArrowIcon />
+           </span>
+         </a>
+         {esPendiente(PDF_REGLAS) ? (
+-          <span className="pendiente">PDF de reglas pendiente</span>
++          <span className="pendiente">{ui.reglas.pdfPendiente}</span>
+         ) : (
+           <a className="btn btn--primary" href={PDF_REGLAS} download>
+-            <span className="btn__label">Descargar reglas (PDF)</span>
++            <span className="btn__label">{ui.reglas.pdf}</span>
+             <span className="btn__icon">
+               <ArrowIcon />
+             </span>
+diff --git a/frontend/src/components/Sede.jsx b/frontend/src/components/Sede.jsx
+index 8e4053f..418a0a8 100644
+--- a/frontend/src/components/Sede.jsx
++++ b/frontend/src/components/Sede.jsx
+@@ -1,4 +1,5 @@
+-import { sede } from '../data/sede.js'
++import { sede } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import { esPendiente } from '../data/pendiente.js'
+ import HudFrame from './HudFrame.jsx'
+ import Reveal from './Reveal.jsx'
+@@ -12,7 +13,7 @@ export default function Sede() {
+   const hayMapa = !esPendiente(sede.busquedaMapa)
+ 
+   return (
+-    <Seccion id="sede" index="06" etiqueta="Sede" titulo="Sede y" acento="cómo llegar">
++    <Seccion id="sede" index="06" etiqueta={ui.sede.etiqueta} titulo={ui.sede.titulo} acento={ui.sede.acento}>
+       <div className="sede">
+         <div className="sede__datos">
+           <h3 className="sede__nombre">
+@@ -27,14 +28,14 @@ export default function Sede() {
+             <dl className="sede__ficha">
+               {sede.horario.length > 0 && (
+                 <>
+-                  <dt>Horario</dt>
+-                  <dd>De {sede.horario.join(' y de ')}</dd>
++                  <dt>{ui.sede.horario}</dt>
++                  <dd>{ui.sede.jornadas(sede.horario)}</dd>
+                 </>
+               )}
+               {sede.aforo != null && (
+                 <>
+-                  <dt>Aforo máximo</dt>
+-                  <dd>{sede.aforo} personas</dd>
++                  <dt>{ui.sede.aforo}</dt>
++                  <dd>{ui.sede.personas(sede.aforo)}</dd>
+                 </>
+               )}
+             </dl>
+@@ -47,7 +48,7 @@ export default function Sede() {
+               target="_blank"
+               rel="noopener noreferrer"
+             >
+-              <span className="btn__label">Cómo llegar · Maps</span>
++              <span className="btn__label">{ui.sede.maps}</span>
+               <span className="btn__icon">
+                 <ArrowIcon />
+               </span>
+@@ -59,7 +60,7 @@ export default function Sede() {
+               target="_blank"
+               rel="noopener noreferrer"
+             >
+-              <span className="btn__label">Abrir en Waze</span>
++              <span className="btn__label">{ui.sede.waze}</span>
+             </a>
+           </div>
+           <ul className="sede__indicaciones">
+@@ -74,13 +75,13 @@ export default function Sede() {
+           <HudFrame className="sede__mapa">
+             {hayMapa ? (
+               <iframe
+-                title={`Mapa de ${sede.nombre}`}
++                title={ui.sede.mapa(sede.nombre)}
+                 src={`https://www.google.com/maps?q=${destino}&output=embed`}
+                 loading="lazy"
+                 referrerPolicy="no-referrer-when-downgrade"
+               />
+             ) : (
+-              <span className="pendiente">El mapa aparece cuando se confirme la dirección.</span>
++              <span className="pendiente">{ui.sede.sinMapa}</span>
+             )}
+           </HudFrame>
+         </Reveal>
+diff --git a/frontend/src/components/Tarifas.jsx b/frontend/src/components/Tarifas.jsx
+index 0c39384..89a2d86 100644
+--- a/frontend/src/components/Tarifas.jsx
++++ b/frontend/src/components/Tarifas.jsx
+@@ -1,4 +1,5 @@
+-import { congreso, INICIO_REGULAR, notasTarifas, periodos, tarifas } from '../data/congreso.js'
++import { congreso, INICIO_REGULAR, notasTarifas, periodos, tarifas } from '../i18n/contenido.js'
++import { ui } from '../i18n/ui.js'
+ import { formatoCOP } from '../lib/format.js'
+ import { spotlight } from '../lib/spotlight.js'
+ import { usePassed } from '../hooks/usePassed.js'
+@@ -30,13 +31,11 @@ function FaltaRegular() {
+   const { days, hours, minutes, seconds } = useCountdown(INICIO_REGULAR)
+   return (
+     <p className="fases__count">
+-      <span className="fases__count-label">La tarifa regular empieza en</span>
++      <span className="fases__count-label">{ui.tarifas.empiezaEn}</span>
+       <span className="fases__count-time" aria-hidden="true">
+         <b>{days}</b>d <b>{pad(hours)}</b>h <b>{pad(minutes)}</b>m <b className="is-sec">{pad(seconds)}</b>s
+       </span>
+-      <span className="sr-only">
+-        {days} días: la preventa termina el 30 de abril de 2027 a las 11:59 p. m., hora de Colombia.
+-      </span>
++      <span className="sr-only">{ui.tarifas.faltan(days)}</span>
+     </p>
+   )
+ }
+@@ -59,19 +58,19 @@ function Fases({ regular }) {
+         <li className={`fases__item${regular ? ' is-closed' : ' is-current'}`}>
+           <span className="fases__name">
+             {periodos.preventa.nombre}
+-            <span className="fases__state">{regular ? 'Cerrada' : 'Vigente'}</span>
++            <span className="fases__state">{regular ? ui.tarifas.cerrada : ui.tarifas.vigente}</span>
+           </span>
+           <span className="fases__when">{periodos.preventa.corto}</span>
+         </li>
+         <li className={`fases__item${regular ? ' is-current' : ''}`}>
+           <span className="fases__name">
+             {periodos.regular.nombre}
+-            {regular && <span className="fases__state">Vigente</span>}
++            {regular && <span className="fases__state">{ui.tarifas.vigente}</span>}
+           </span>
+           <span className="fases__when">{periodos.regular.corto}</span>
+         </li>
+         <li className="fases__item fases__item--end">
+-          <span className="fases__name">Inauguración</span>
++          <span className="fases__name">{ui.tarifas.inauguracion}</span>
+           <span className="fases__when">{congreso.fechaTexto}</span>
+         </li>
+       </ol>
+@@ -79,7 +78,7 @@ function Fases({ regular }) {
+       <div className="fases__foot">
+         {regular ? (
+           <p className="fases__count">
+-            <span className="fases__count-label">Tarifa regular vigente desde el 1 de mayo de 2027.</span>
++            <span className="fases__count-label">{ui.tarifas.regularDesde}</span>
+           </p>
+         ) : (
+           <FaltaRegular />
+@@ -108,12 +107,10 @@ function Tarifa({ t, n, regular }) {
+       <div className="tarifa__now">
+         <span className="tarifa__badge">
+           <span className="tarifa__live" aria-hidden="true" />
+-          {periodos[vigente].nombre} vigente
++          {ui.tarifas.periodoVigente(periodos[vigente].nombre)}
+         </span>
+         <p className="tarifa__amount">
+-          <span className="sr-only">
+-            Precio vigente: {formatoCOP(precio)} pesos colombianos.
+-          </span>
++          <span className="sr-only">{ui.tarifas.precio(formatoCOP(precio))}</span>
+           <span aria-hidden="true">
+             <Precio valor={precio} />
+           </span>
+@@ -137,14 +134,14 @@ function Tarifa({ t, n, regular }) {
+               <dd>
+                 {cerrada ? (
+                   <s>
+-                    <span className="sr-only">Antes </span>
++                    <span className="sr-only">{ui.tarifas.antes}</span>
+                     {formatoCOP(t[p])}
+                   </s>
+                 ) : (
+                   formatoCOP(t[p])
+                 )}
+-                {actual && <span className="tarifa__tag">Vigente</span>}
+-                {cerrada && <span className="tarifa__tag tarifa__tag--off">Cerrada</span>}
++                {actual && <span className="tarifa__tag">{ui.tarifas.vigente}</span>}
++                {cerrada && <span className="tarifa__tag tarifa__tag--off">{ui.tarifas.cerrada}</span>}
+               </dd>
+             </div>
+           )
+@@ -154,12 +151,14 @@ function Tarifa({ t, n, regular }) {
+       <div className="tarifa__foot">
+         {!regular && (
+           <p className="tarifa__save">
+-            Ahorras <strong>{formatoCOP(t.regular - t.preventa)}</strong> si te inscribes en preventa.
++            {ui.tarifas.ahorras[0]}
++            <strong>{formatoCOP(t.regular - t.preventa)}</strong>
++            {ui.tarifas.ahorras[1]}
+           </p>
+         )}
+         {/* HU-18 y HU-19: abre la ventana de preinscripción con esta tarifa ya elegida */}
+         <a className="btn btn--ghost tarifa__cta" href="#preinscripcion" data-plan={t.id}>
+-          <span className="btn__label">Preinscribirme</span>
++          <span className="btn__label">{ui.tarifas.cta}</span>
+           <span className="btn__icon" aria-hidden="true">
+             <ArrowIcon />
+           </span>
+@@ -180,17 +179,17 @@ export default function Tarifas() {
+         <SectionHead
+           id="tarifas-title"
+           index="04"
+-          label="Tarifas"
+-          title="Elige tu"
+-          accent="tarifa"
+-          lead="Dos categorías, en pesos colombianos (COP). La preventa va hasta el 30 de abril de 2027; desde el 1 de mayo rige la tarifa regular."
++          label={ui.tarifas.etiqueta}
++          title={ui.tarifas.titulo}
++          accent={ui.tarifas.acento}
++          lead={ui.tarifas.entrada}
+         />
+ 
+         <Reveal>
+           <Fases regular={regular} />
+         </Reveal>
+ 
+-        <ul className="tarifas" aria-label="Tarifas por categoría">
++        <ul className="tarifas" aria-label={ui.tarifas.lista}>
+           {tarifas.map((t, i) => (
+             <Reveal as="li" key={t.id} delay={i + 1}>
+               <Tarifa t={t} n={pad(i + 1)} regular={regular} />
+@@ -198,7 +197,7 @@ export default function Tarifas() {
+           ))}
+         </ul>
+ 
+-        <ul className="notas" aria-label="Información de pago">
++        <ul className="notas" aria-label={ui.tarifas.notas}>
+           {notasTarifas.map((nota, i) => {
+             const Icono = NOTA_ICONOS[nota.id]
+             return (
+diff --git a/frontend/src/data/en/avales.js b/frontend/src/data/en/avales.js
+new file mode 100644
+index 0000000..0c12519
+--- /dev/null
++++ b/frontend/src/data/en/avales.js
+@@ -0,0 +1,17 @@
++// HU-40 · English version of src/data/avales.js. Logos and links come from the Spanish file.
++import { avales as avalesEs } from '../avales.js'
++
++export { ORDEN_TIPOS, agruparPorTipo } from '../avales.js'
++
++export const TITULOS_TIPO = {
++  organizador: 'Organized by',
++  aval: 'Participating chapters',
++  patrocinador: 'Sponsors',
++  aliado: 'Partners',
++}
++
++const NOMBRE = {
++  rama: 'IEEE Student Branch, Universidad Simón Bolívar',
++}
++
++export const avales = avalesEs.map((a) => (NOMBRE[a.id] ? { ...a, nombre: NOMBRE[a.id] } : a))
+diff --git a/frontend/src/data/en/congreso.js b/frontend/src/data/en/congreso.js
+new file mode 100644
+index 0000000..cbc93df
+--- /dev/null
++++ b/frontend/src/data/en/congreso.js
+@@ -0,0 +1,146 @@
++// HU-40 · English version of src/data/congreso.js.
++// Only the texts change: ids, prices, dates and counts come from the Spanish file,
++// so a new date or price is updated in one place. If you add a field there,
++// add its translation here (the test in pruebas/idioma.test.js checks it).
++import { formatoCOP } from '../../lib/format.js'
++import * as es from '../congreso.js'
++
++export const { FIN_PREVENTA_ISO, INICIO_REGULAR } = es
++
++const TEXTO_PILAR = {
++  salud: {
++    titulo: 'Health, life and well-being',
++    descripcion:
++      'Clinical diagnosis, bioinstrumentation, medical physics and rehabilitation: technology that moves from the lab to the hospital.',
++  },
++  convergencia: {
++    titulo: 'Technological convergence',
++    descripcion:
++      'Biosensors, assistive robotics, artificial intelligence and clinical cybersecurity, combined to solve real medical problems.',
++  },
++  etica: {
++    titulo: 'Ethical and responsible design',
++    descripcion:
++      'Bioethics, inclusion and women’s leadership, so that every advance is designed responsibly and reaches everyone.',
++  },
++}
++
++export const pilares = es.pilares.map((p) => ({ ...p, ...TEXTO_PILAR[p.id] }))
++
++const TEMA_CAPITULO = {
++  embs: 'Clinical focus and bioengineering',
++  npss: 'Medical physics and cold plasmas',
++  eds: 'Biosensors and wearable electronics',
++  ras: 'Assistive robotics and exoskeletons',
++  cis: 'AI and predictive diagnosis',
++  computer: 'Clinical cybersecurity and IoMT',
++  ssit: 'Bioethics and responsible technology',
++  wie: 'Women’s leadership and inclusion',
++}
++
++export const capitulos = es.capitulos.map((c) => ({ ...c, tema: TEMA_CAPITULO[c.id] }))
++
++export const congreso = {
++  ...es.congreso,
++  edicion: '1st International Congress',
++  nombre: 'Convergent Technologies',
++  subtitulo: 'and Responsible Design for Life, Health and Human Well-being',
++  fechaTexto: 'August 19, 2027',
++  dias: 'Thursday 19',
++  inauguracion: '8:00 a.m.',
++  ciudad: 'Barranquilla, Colombia',
++  sede: 'Universidad Simón Bolívar',
++  pilares: pilares.map((p) => p.titulo),
++  enfoque:
++    'Convergent technologies and responsible design for life, health and human well-being. One day of international talks, papers and prototypes bringing together health, technology and ethics.',
++  pregunta:
++    'Not eight small events: each chapter adds a piece to one question. How does technology improve life and health, and how does it do so responsibly?',
++  preguntaDestacadas: ['life', 'health,', 'responsibly?'],
++}
++
++const dias = congreso.cifras.dias
++
++export const cifras = [
++  { id: 'dias', valor: dias, unidad: dias === 1 ? 'day' : 'days', detalle: 'of in-person congress' },
++  { id: 'pilares', valor: pilares.length, unidad: 'pillars', detalle: 'themes' },
++  { id: 'capitulos', valor: congreso.cifras.capitulos, unidad: 'chapters', detalle: '7 technical societies and WIE' },
++  { id: 'profesores', valor: congreso.cifras.profesores, unidad: 'professors', detalle: 'on the scientific committee' },
++]
++
++export const periodos = {
++  preventa: { nombre: 'Early bird', cuando: 'Until April 30, 2027', corto: 'Until Apr 30, 2027 · 11:59 p.m.' },
++  regular: { nombre: 'Regular', cuando: 'From May 1, 2027', corto: 'From May 1, 2027' },
++}
++
++const TEXTO_TARIFA = {
++  miembro: {
++    categoria: 'IEEE or Unisimón members',
++    detalle: 'Members of IEEE or of Universidad Simón Bolívar.',
++  },
++  externo: {
++    categoria: 'Non-members and external',
++    detalle: 'Students, professionals and researchers from other institutions.',
++  },
++}
++
++export const tarifas = es.tarifas.map((t) => ({ ...t, ...TEXTO_TARIFA[t.id] }))
++
++const TEXTO_NOTA = {
++  cobro: {
++    titulo: 'Payment',
++    texto: 'Universidad Simón Bolívar handles payment. Payment methods will be announced soon.',
++  },
++  postular: {
++    titulo: 'To submit',
++    texto: 'You need a paid registration to submit a paper.',
++  },
++  cambio: {
++    titulo: 'Automatic change',
++    texto: 'The regular rate starts on May 1, 2027 at 12:00 a.m., Colombia time (UTC−5).',
++  },
++}
++
++export const notasTarifas = es.notasTarifas.map((n) => ({ ...n, ...TEXTO_NOTA[n.id] }))
++
++const [miembro, externo] = tarifas
++
++export const preguntas = [
++  {
++    pregunta: 'Who can take part?',
++    respuesta:
++      'Students, professionals and researchers. You can attend or present a paper: work in progress from undergraduate and graduate programs is welcome.',
++  },
++  {
++    pregunta: 'When and where is the congress?',
++    respuesta: `On ${congreso.fechaTexto}, at ${congreso.sede}, in ${congreso.ciudad}. The opening is at ${congreso.inauguracion}, Colombia time. It takes place in the Jorge Artel Auditorium, on the third floor of Campus 3 (Carrera 59 # 58-135).`,
++  },
++  {
++    pregunta: 'How much is registration?',
++    respuesta: `${miembro.categoria}: ${formatoCOP(miembro.preventa)} early bird and ${formatoCOP(miembro.regular)} from May 1, 2027. ${externo.categoria}: ${formatoCOP(externo.preventa)} and ${formatoCOP(externo.regular)}. Prices are in Colombian pesos (COP). You do not need to be an IEEE member to register. Universidad Simón Bolívar handles payment; payment methods will be announced soon.`,
++  },
++  {
++    pregunta: 'How do I submit a paper?',
++    respuesta:
++      'You send an extended abstract of 2 to 4 pages. At least 2 professors from the scientific committee review it, double-blind. You need a paid registration to submit, and there is no refund if the paper is rejected.',
++  },
++  {
++    pregunta: 'How many times do I present my paper?',
++    respuesta:
++      'Twice. First, a 10 to 12 minute pitch in parallel rooms, with 3 to 5 minutes of feedback from the professors. Then, the poster and prototype fair, with demos and a public vote. There are Best Pitch and Best Student Poster awards.',
++  },
++  {
++    pregunta: 'Where are the papers published?',
++    respuesta:
++      'In a proceedings book with an ISBN from Editorial Unisimón and a DOI for each paper, in open access: Google Scholar indexes them and they count as an international paper in CvLAC. Award-winning papers are nominated to the IEEE Region 9 journal.',
++  },
++]
++
++const ETIQUETA_MENU = {
++  congreso: 'The congress',
++  convocatoria: 'Call for papers',
++  programa: 'Program',
++  tarifas: 'Rates',
++  preguntas: 'FAQ',
++}
++
++export const navLinks = es.navLinks.map((l) => ({ ...l, label: ETIQUETA_MENU[l.id] }))
+diff --git a/frontend/src/data/en/fechas.js b/frontend/src/data/en/fechas.js
+new file mode 100644
+index 0000000..6b9ba83
+--- /dev/null
++++ b/frontend/src/data/en/fechas.js
+@@ -0,0 +1,14 @@
++// HU-40 · English titles for src/data/fechas.js. The dates come from the Spanish file.
++import { fechasClave as fechasEs } from '../fechas.js'
++
++const TITULO = {
++  apertura: 'Call for papers opens (proposed: February 2027)',
++  'inicio-revision': 'Review and rolling notification begin',
++  prioridad: 'Priority date: papers sent before this date are reviewed first',
++  'cierre-preventa': 'Early bird registration closes',
++  'cierre-envios': 'Last day to submit papers (11:59 p.m., Colombia time)',
++  notificacion: 'Final notification',
++  evento: 'Congress',
++}
++
++export const fechasClave = fechasEs.map((f) => ({ ...f, titulo: TITULO[f.id] }))
+diff --git a/frontend/src/data/en/preinscripcion.js b/frontend/src/data/en/preinscripcion.js
+new file mode 100644
+index 0000000..b99bf16
+--- /dev/null
++++ b/frontend/src/data/en/preinscripcion.js
+@@ -0,0 +1,105 @@
++// HU-40 · English texts for the pre-registration window (src/data/preinscripcion.js).
++// Same keys as the Spanish `textos`; the test in pruebas/idioma.test.js checks that none is missing.
++export { AVISO_APROBADO, ENDPOINT_PREINSCRIPCION } from '../preinscripcion.js'
++
++export const textos = {
++  kicker: 'Pre-registration',
++  titulo: 'Pre-register',
++  entrada: 'Leave us your details and we will email you the steps to pay for registration.',
++  cerrar: 'Close',
++  planLeyenda: 'Choose your rate',
++  planAyuda: 'You can change it here before sending.',
++  periodo: { preventa: 'Early bird', regular: 'Regular rate' },
++  vinculoLeyenda: 'Why do you qualify for the member rate?',
++  vinculo: { ieee: 'I am an IEEE member', unisimon: 'I am from Universidad Simón Bolívar' },
++  vinculoNota: 'The university or the Branch will check your affiliation before payment.',
++  numeroIEEE: 'IEEE membership number',
++  numeroIEEEAyuda: '8 or 9 digits. You can find it in your ieee.org account.',
++  participacionLeyenda: 'How will you take part?',
++  participacion: { asistente: 'Attend', ponente: 'Present a paper' },
++  participacionNota: 'You need a paid registration to submit a paper.',
++  datosLeyenda: 'Your details',
++  campos: {
++    nombre: 'Full name',
++    tipoDocumento: 'ID type',
++    documento: 'ID number',
++    correo: 'Email',
++    telefono: 'Mobile or phone',
++    institucion: 'University or company',
++    programa: 'Program or position',
++  },
++  ayudas: {
++    correo: 'We will send the confirmation and payment instructions there.',
++    telefono: 'Include the country code if it is not from Colombia, for example +1 555 123 4567.',
++  },
++  tiposDocumento: {
++    CC: 'Colombian citizen ID (CC)',
++    CE: 'Colombian foreigner ID (CE)',
++    PA: 'Passport',
++    PPT: 'Temporary Protection Permit (PPT)',
++  },
++  mayorDeEdad: 'I am 18 or older.',
++  autorizaDatos:
++    'I have read the privacy notice and authorize the processing of my personal data for the purposes stated.',
++  noticias: 'I want to receive news about the congress and future Branch activities (optional).',
++  avisoResumen: 'Read the privacy notice',
++  avisoPendiente:
++    'Text under review by the University’s Legal Office. Unofficial translation: the Spanish version prevails.',
++  aviso: [
++    'When you register for or submit a paper to the 1st International Congress on Convergent Technologies and Responsible Design for Life, Health and Human Well-being, your personal data will be processed by Universidad Simón Bolívar (NIT 890.104.633-9, Carrera 59 No. 59-65, Barranquilla), in accordance with Colombian Law 1581 of 2012 and the University’s Personal Data Processing Policy.',
++    'We will use it to manage your registration and payment, contact you about the congress, review the papers you submit, issue certificates and report the event to IEEE. You do not have to answer questions about sensitive data.',
++    'You have the right to know, update, correct and delete your data, to request proof of your authorization, to revoke it and to file complaints with the Superintendencia de Industria y Comercio. To exercise these rights, write to habeasdata@unisimon.edu.co.',
++  ],
++  obligatorio: 'required',
++  enviar: 'Send pre-registration',
++  enviando: 'Sending…',
++  nombresCampo: {
++    vinculo: 'Member rate',
++    numeroIEEE: 'IEEE membership number',
++    nombre: 'Full name',
++    documento: 'ID number',
++    correo: 'Email',
++    telefono: 'Mobile or phone',
++    institucion: 'University or company',
++    programa: 'Program or position',
++  },
++  resumenErrores: (n) => (n === 1 ? 'Check 1 field before sending:' : `Check ${n} fields before sending:`),
++  errorEnvio:
++    'We could not send your pre-registration. Check your connection and try again; your details are still here.',
++  errores: {
++    requerido: 'This field is required.',
++    nombreCompleto: 'Write your first name and at least one last name.',
++    nombreLetras: 'Use only letters, spaces, hyphens or apostrophes.',
++    documentoCC: 'The CC has 5 to 10 numbers, no letters.',
++    documentoOtro: 'Use 5 to 15 letters or numbers, no spaces.',
++    correo: 'Write a valid email, for example name@email.com.',
++    telefono: 'Write a number with 7 to 15 digits.',
++    vinculo: 'Choose whether you are an IEEE member or from Universidad Simón Bolívar.',
++    numeroIEEE: 'The membership number has 8 or 9 digits.',
++    mayorDeEdad: 'The congress is for people 18 and older.',
++    autorizaDatos: 'We need your authorization to process your data.',
++  },
++  listo: {
++    kicker: 'Pre-registration received',
++    titulo: 'Done, we received your pre-registration!',
++    codigo: 'Your code',
++    codigoAyuda: 'Keep it: we will ask for it if you write to the congress team.',
++    resumen: 'Summary',
++    nombre: 'Name',
++    correo: 'Email',
++    plan: 'Rate',
++    valor: 'Amount to pay',
++    participacion: 'Participation',
++    pasos: 'What’s next',
++    pasosLista: [
++      'We will email you the payment instructions. Payment methods will be announced soon.',
++      'Your registration is complete once the payment is confirmed.',
++      'Universidad Simón Bolívar handles payment.',
++      'If you are presenting a paper, you can submit it once your registration is paid.',
++    ],
++    modoPrueba:
++      'Test mode: this pre-registration was not sent anywhere, because where it goes has not been decided yet.',
++    otra: 'Make another pre-registration',
++    cerrar: 'Close',
++  },
++}
+diff --git a/frontend/src/data/en/reglas.js b/frontend/src/data/en/reglas.js
+new file mode 100644
+index 0000000..49af38d
+--- /dev/null
++++ b/frontend/src/data/en/reglas.js
+@@ -0,0 +1,33 @@
++// HU-40 · English version of src/data/reglas.js. Links and files come from the Spanish file.
++// "PENDING" works like "PENDIENTE": it is shown as a notice on screen.
++export { ENLACE_GUIA_AUTORES, FORMATO_AUTORES, PDF_REGLAS } from '../reglas.js'
++
++export const reglas = [
++  {
++    titulo: 'Who can submit',
++    puntos: [
++      'To submit a paper or poster you must have paid the full registration (early bird or late rate).',
++      'If the paper is rejected, the registration remains valid and there is no refund for the rejection.',
++    ],
++  },
++  {
++    titulo: 'Types of work and format',
++    puntos: [
++      'Papers and posters.',
++      'Extended abstract of 2 to 4 pages.',
++      'The proceedings are published with an ISBN and DOI by the Universidad Simón Bolívar publishing house.',
++      'PENDING: language of the papers and maximum number of authors (Scientific committee).',
++    ],
++  },
++  {
++    titulo: 'Review',
++    puntos: [
++      'Papers are reviewed in order of arrival; those received before March 28, 2027 have priority.',
++      'At least 2 professors review each paper, double-blind, and reply in less than a week.',
++    ],
++  },
++  {
++    titulo: 'Awards',
++    puntos: ['Best Pitch and Best Student Poster.'],
++  },
++]
+diff --git a/frontend/src/data/en/sede.js b/frontend/src/data/en/sede.js
+new file mode 100644
+index 0000000..08525e0
+--- /dev/null
++++ b/frontend/src/data/en/sede.js
+@@ -0,0 +1,19 @@
++// HU-40 · English version of src/data/sede.js. Address and map search come from the Spanish file.
++import { sede as sedeEs } from '../sede.js'
++
++export const sede = {
++  ...sedeEs,
++  nombre: 'Jorge Artel Auditorium',
++  direccion: 'Campus 3 of Universidad Simón Bolívar, third floor',
++  horario: ['8:00 a.m. to 12:00 p.m.', '2:00 p.m. to 5:00 p.m.'],
++  indicaciones: [
++    {
++      titulo: 'Getting to the auditorium',
++      texto:
++        'After the entrance, go straight, turn right and continue to the elevator. The auditorium is on the third floor.',
++    },
++    { titulo: 'Accessibility', texto: 'There are ramps and an elevator to the third floor.' },
++    { titulo: 'Parking', texto: 'The campus has no parking for attendees.' },
++    { titulo: 'Buses nearby', texto: 'Transmetro feeder route A8-3 Prado and buses B18, C12, C13 and C14.' },
++  ],
++}
+diff --git a/frontend/src/data/fechas.js b/frontend/src/data/fechas.js
+index b454ba1..508be76 100644
+--- a/frontend/src/data/fechas.js
++++ b/frontend/src/data/fechas.js
+@@ -3,6 +3,11 @@
+ // Las fechas del congreso NO se escriben aquí: se toman de congreso.js
+ // (la misma que usa la cuenta regresiva del hero), para no tener dos fechas distintas.
+ import { congreso } from './congreso.js'
++import { LOCALE } from '../i18n/idioma.js'
++import { textosUI } from '../i18n/ui.js'
++
++/** Textos de fecha del idioma ('es-CO' → español, 'en-US' → inglés). */
++const textosFecha = (idioma) => textosUI[idioma.startsWith('en') ? 'en' : 'es'].fecha
+ 
+ /**
+  * @typedef {Object} FechaClave
+@@ -21,8 +26,7 @@ function sumarDias(iso, dias) {
+ }
+ 
+ export const INICIO_EVENTO = congreso.fechaISO.slice(0, 10)
+-export const FIN_EVENTO =
+-  congreso.cifras?.dias > 1 ? sumarDias(INICIO_EVENTO, congreso.cifras.dias - 1) : undefined
++export const FIN_EVENTO = congreso.cifras?.dias > 1 ? sumarDias(INICIO_EVENTO, congreso.cifras.dias - 1) : undefined
+ 
+ /** Inauguración (para quien la necesite; la cuenta regresiva ya usa congreso.fechaISO). */
+ export const INAUGURACION = congreso.fechaISO
+@@ -31,9 +35,17 @@ export const INAUGURACION = congreso.fechaISO
+ export const fechasClave = [
+   { id: 'apertura', titulo: 'Apertura de la convocatoria (propuesta: febrero de 2027)', fecha: 'PENDIENTE' },
+   { id: 'inicio-revision', titulo: 'Empieza la revisión y la notificación continua', fecha: '2027-03-14' },
+-  { id: 'prioridad', titulo: 'Fecha de prioridad: los trabajos entregados antes se revisan primero', fecha: '2027-03-28' },
++  {
++    id: 'prioridad',
++    titulo: 'Fecha de prioridad: los trabajos entregados antes se revisan primero',
++    fecha: '2027-03-28',
++  },
+   { id: 'cierre-preventa', titulo: 'Cierra la preventa de inscripciones', fecha: '2027-04-30' },
+-  { id: 'cierre-envios', titulo: 'Último día para postular trabajos (11:59 p. m., hora de Colombia)', fecha: '2027-05-01' },
++  {
++    id: 'cierre-envios',
++    titulo: 'Último día para postular trabajos (11:59 p. m., hora de Colombia)',
++    fecha: '2027-05-01',
++  },
+   { id: 'notificacion', titulo: 'Última notificación', fecha: '2027-05-08' },
+   { id: 'evento', titulo: 'Congreso', fecha: INICIO_EVENTO, fechaFin: FIN_EVENTO },
+ ]
+@@ -85,9 +97,9 @@ export function calcularEstados(lista, hoy) {
+   return estados
+ }
+ 
+-/** '2027-08-26' → '26 de agosto de 2027'. */
+-export function formatearFecha(iso, idioma = 'es-CO') {
+-  if (!ES_FECHA.test(iso)) return 'Por definir'
++/** '2027-08-26' → '26 de agosto de 2027' (o 'August 26, 2027' en inglés). */
++export function formatearFecha(iso, idioma = LOCALE) {
++  if (!ES_FECHA.test(iso)) return textosFecha(idioma).porDefinir
+   const [a, m, d] = iso.split('-').map(Number)
+   return new Date(Date.UTC(a, m - 1, d)).toLocaleDateString(idioma, {
+     day: 'numeric',
+@@ -101,10 +113,15 @@ export function formatearFecha(iso, idioma = 'es-CO') {
+  * Rango legible: '2027-08-26' a '2027-08-28' → '26 al 28 de agosto de 2027'.
+  * Si cambian el mes o el año se escribe completo cada extremo.
+  */
+-export function formatearRango(inicio, fin, idioma = 'es-CO') {
++export function formatearRango(inicio, fin, idioma = LOCALE) {
+   if (!fin || fin === inicio || !ES_FECHA.test(inicio) || !ES_FECHA.test(fin)) return formatearFecha(inicio, idioma)
+   const [ai, mi, di] = inicio.split('-').map(Number)
+-  const [af, mf] = fin.split('-').map(Number)
+-  if (ai === af && mi === mf) return `${di} al ${formatearFecha(fin, idioma)}`
+-  return `${formatearFecha(inicio, idioma)} al ${formatearFecha(fin, idioma)}`
++  const [af, mf, df] = fin.split('-').map(Number)
++  const { al } = textosFecha(idioma)
++  if (ai === af && mi === mf) {
++    // En inglés: 'August 26–28, 2027'
++    if (idioma.startsWith('en')) return formatearFecha(fin, idioma).replace(` ${df},`, ` ${di}–${df},`)
++    return `${di} ${al} ${formatearFecha(fin, idioma)}`
++  }
++  return `${formatearFecha(inicio, idioma)} ${al} ${formatearFecha(fin, idioma)}`
+ }
+diff --git a/frontend/src/data/pendiente.js b/frontend/src/data/pendiente.js
+index 41d589c..fe690bf 100644
+--- a/frontend/src/data/pendiente.js
++++ b/frontend/src/data/pendiente.js
+@@ -1,8 +1,9 @@
+ // Marca para datos que aún no han llegado. No inventar datos del congreso:
+-// cualquier texto que empiece por "PENDIENTE" se muestra como aviso en pantalla.
++// cualquier texto que empiece por "PENDIENTE" (o "PENDING" en inglés) se muestra como aviso en pantalla.
+ export const PENDIENTE = 'PENDIENTE'
+ 
+ /** @param {string | undefined | null} valor */
+ export function esPendiente(valor) {
+-  return !valor || valor.trim().toUpperCase().startsWith(PENDIENTE)
++  const v = valor?.trim().toUpperCase()
++  return !v || v.startsWith(PENDIENTE) || v.startsWith('PENDING')
+ }
+diff --git a/frontend/src/i18n/contenido.js b/frontend/src/i18n/contenido.js
+new file mode 100644
+index 0000000..e61dd64
+--- /dev/null
++++ b/frontend/src/i18n/contenido.js
+@@ -0,0 +1,44 @@
++// HU-40 · Datos del congreso en el idioma de la página.
++// Los componentes importan de aquí, no de src/data/ directamente.
++// Para cambiar un texto en español: src/data/*.js. En inglés: src/data/en/*.js.
++import { esIngles } from './idioma.js'
++import * as congresoEs from '../data/congreso.js'
++import * as congresoEn from '../data/en/congreso.js'
++import * as fechasEs from '../data/fechas.js'
++import * as fechasEn from '../data/en/fechas.js'
++import * as reglasEs from '../data/reglas.js'
++import * as reglasEn from '../data/en/reglas.js'
++import * as sedeEs from '../data/sede.js'
++import * as sedeEn from '../data/en/sede.js'
++import * as avalesEs from '../data/avales.js'
++import * as avalesEn from '../data/en/avales.js'
++import * as preinscripcionEs from '../data/preinscripcion.js'
++import * as preinscripcionEn from '../data/en/preinscripcion.js'
++
++const c = esIngles ? congresoEn : congresoEs
++export const {
++  pilares,
++  capitulos,
++  congreso,
++  cifras,
++  FIN_PREVENTA_ISO,
++  INICIO_REGULAR,
++  periodos,
++  tarifas,
++  notasTarifas,
++  preguntas,
++  navLinks,
++} = c
++
++export const { fechasClave } = esIngles ? fechasEn : fechasEs
++export const { reglas, ENLACE_GUIA_AUTORES, FORMATO_AUTORES, PDF_REGLAS } = esIngles ? reglasEn : reglasEs
++export const { sede } = esIngles ? sedeEn : sedeEs
++export const { avales, TITULOS_TIPO, agruparPorTipo } = esIngles ? avalesEn : avalesEs
++export const {
++  textos: textosPreinscripcion,
++  ENDPOINT_PREINSCRIPCION,
++  AVISO_APROBADO,
++} = esIngles ? preinscripcionEn : preinscripcionEs
++
++// Los conferencistas se escriben una sola vez, en el idioma en que los envíe cada capítulo.
++export { conferencistas } from '../data/conferencistas.js'
+diff --git a/frontend/src/i18n/documento.js b/frontend/src/i18n/documento.js
+new file mode 100644
+index 0000000..edcccdc
+--- /dev/null
++++ b/frontend/src/i18n/documento.js
+@@ -0,0 +1,9 @@
++// HU-40 · Ajusta <html lang>, el título y la descripción al idioma de la página.
++import { idioma } from './idioma.js'
++import { ui } from './ui.js'
++
++export function aplicarIdiomaAlDocumento(doc = document) {
++  doc.documentElement.lang = idioma
++  doc.title = ui.documento.titulo
++  doc.querySelector('meta[name="description"]')?.setAttribute('content', ui.documento.descripcion)
++}
+diff --git a/frontend/src/i18n/idioma.js b/frontend/src/i18n/idioma.js
+new file mode 100644
+index 0000000..d995b53
+--- /dev/null
++++ b/frontend/src/i18n/idioma.js
+@@ -0,0 +1,52 @@
++// HU-40 Versión en inglés.
++// El idioma se decide una sola vez, al cargar la página:
++//   1. ?lang=en o ?lang=es en la dirección (y se guarda para las próximas visitas);
++//   2. si no, el que la persona eligió antes (localStorage);
++//   3. si no, español.
++// Cambiar de idioma recarga la página con ?lang=…, así los datos y los textos
++// se leen ya en el idioma correcto y el enlace se puede compartir.
++
++export const IDIOMAS = ['es', 'en']
++const CLAVE = 'tc2027-idioma'
++
++/** Lee el idioma de la dirección o de localStorage. Fuera del navegador (pruebas) es 'es'. */
++export function detectarIdioma(buscar = globalThis.location?.search ?? '', guardado = leerGuardado()) {
++  const pedido = new URLSearchParams(buscar).get('lang')
++  if (IDIOMAS.includes(pedido)) {
++    guardar(pedido)
++    return pedido
++  }
++  return IDIOMAS.includes(guardado) ? guardado : 'es'
++}
++
++function leerGuardado() {
++  try {
++    return globalThis.localStorage?.getItem(CLAVE) ?? null
++  } catch {
++    return null
++  }
++}
++
++function guardar(valor) {
++  try {
++    globalThis.localStorage?.setItem(CLAVE, valor)
++  } catch {
++    // Navegación privada sin almacenamiento: el idioma sigue en la dirección.
++  }
++}
++
++/** 'es' o 'en'. */
++export const idioma = detectarIdioma()
++export const esIngles = idioma === 'en'
++
++/** Configuración regional para fechas y números. */
++export const LOCALE = esIngles ? 'en-US' : 'es-CO'
++
++/** Elige el texto del idioma actual: elegir('Hola', 'Hello'). */
++export const elegir = (es, en) => (esIngles ? en : es)
++
++/** Dirección de esta misma página en el otro idioma (conserva la sección: #tarifas). */
++export function enlaceIdioma(otro, ubicacion = globalThis.location) {
++  const hash = ubicacion?.hash && ubicacion.hash !== '#preinscripcion' ? ubicacion.hash : ''
++  return `?lang=${otro}${hash}`
++}
+diff --git a/frontend/src/i18n/ui.js b/frontend/src/i18n/ui.js
+new file mode 100644
+index 0000000..9bf361f
+--- /dev/null
++++ b/frontend/src/i18n/ui.js
+@@ -0,0 +1,287 @@
++// HU-40 · Textos de la interfaz (botones, etiquetas, avisos para lector de pantalla).
++// Los textos del congreso (fechas, tarifas, preguntas…) están en src/data/ y src/data/en/.
++// Cada clave existe en los dos idiomas: la prueba pruebas/idioma.test.js lo revisa.
++import { idioma } from './idioma.js'
++
++export const textosUI = {
++  es: {
++    documento: {
++      titulo: 'Tecnologías Convergentes 2027 · I Congreso Internacional',
++      descripcion:
++        'I Congreso Internacional Tecnologías Convergentes y Diseño Responsable para la Vida, la Salud y el Bienestar Humano. 19 de agosto de 2027, Barranquilla, Colombia.',
++      saltar: 'Saltar al contenido',
++    },
++    idioma: { otro: 'en', corto: 'EN', nombre: 'English', ayuda: 'Read this page in English' },
++    nav: {
++      logo: 'I Congreso Internacional Tecnologías Convergentes y Diseño Responsable — inicio',
++      principal: 'Principal',
++      cta: 'Preinscríbete',
++      cerrar: 'Cerrar',
++      menu: 'Menú',
++    },
++    hero: {
++      pilares: '// 3 pilares',
++      fecha: '// fecha',
++      inauguracion: 'Inauguración',
++      titulo: ['TECNOLOGÍAS', 'CONVERGENTES'],
++      edicion: '1.ª ed.',
++      resumen: (dias, caps) => `${dias} ${dias === 1 ? 'día' : 'días'} · ${caps} capítulos.`,
++      memorias: 'Memorias con ISBN + DOI.',
++      niveles: 'Pregrado y posgrado.',
++      cta: 'Preinscríbete',
++      convocatoria: 'Ver convocatoria',
++      sede: 'Sede',
++    },
++    cuenta: {
++      comenzo: '¡El congreso ya comenzó!',
++      faltan: (d, h, m) => `Faltan ${d} días, ${h} horas y ${m} minutos para la inauguración`,
++      inauguracion: 'Inauguración',
++      en: ' en',
++      unidades: ['Días', 'Horas', 'Min', 'Seg'],
++    },
++    congreso: {
++      etiqueta: 'El congreso',
++      titulo: 'Un solo congreso,',
++      acento: 'tres pilares',
++      cifras: 'Cifras clave del congreso',
++      pilares: 'Pilares temáticos',
++      pilar: 'Pilar',
++      chips: (n) => `Capítulos del pilar ${n}`,
++      tambien: 'También aportan:',
++    },
++    capitulos: {
++      etiqueta: 'Capítulos y sociedades',
++      titulo: 'Ocho capítulos,',
++      acento: 'una misma pregunta',
++      entrada:
++        'Cada capítulo técnico aporta un tema al congreso. Elige un pilar para ver qué capítulos lo forman y cómo convergen hacia el centro.',
++      tema: 'Tema',
++      pilar: 'Pilar',
++      aporta: (n) => `también aporta al pilar ${n}`,
++      filtros: 'Resaltar capítulos por pilar',
++      todos: 'Todos los capítulos',
++      lista: 'Capítulos participantes',
++      resaltados: (n, pilar, m) =>
++        `Resaltados ${n} capítulos del pilar ${pilar}${m ? ` y ${m} que también aportan` : ''}.`,
++      mostrados: (n) => `Se muestran los ${n} capítulos.`,
++    },
++    tarifas: {
++      etiqueta: 'Tarifas',
++      titulo: 'Elige tu',
++      acento: 'tarifa',
++      entrada:
++        'Dos categorías, en pesos colombianos (COP). La preventa va hasta el 30 de abril de 2027; desde el 1 de mayo rige la tarifa regular.',
++      empiezaEn: 'La tarifa regular empieza en',
++      faltan: (d) => `${d} días: la preventa termina el 30 de abril de 2027 a las 11:59 p. m., hora de Colombia.`,
++      cerrada: 'Cerrada',
++      vigente: 'Vigente',
++      inauguracion: 'Inauguración',
++      regularDesde: 'Tarifa regular vigente desde el 1 de mayo de 2027.',
++      periodoVigente: (nombre) => `${nombre} vigente`,
++      precio: (p) => `Precio vigente: ${p} pesos colombianos.`,
++      antes: 'Antes ',
++      ahorras: ['Ahorras ', ' si te inscribes en preventa.'],
++      cta: 'Preinscribirme',
++      lista: 'Tarifas por categoría',
++      notas: 'Información de pago',
++    },
++    preguntas: {
++      etiqueta: 'Preguntas',
++      titulo: 'Preguntas',
++      acento: 'frecuentes',
++      entrada: 'Lo que más nos preguntan sobre el congreso, la inscripción y la publicación de trabajos.',
++      otra: '¿Otra duda?',
++      contacto: 'Canales oficiales de contacto: próximamente.',
++    },
++    fechas: {
++      etiqueta: 'Convocatoria',
++      titulo: 'Fechas',
++      acento: 'clave',
++      entrada: 'Todas las fechas van en hora de Colombia. La próxima se resalta sola.',
++      estado: { vencida: 'Cerrada', proxima: 'Próxima', futura: '', pendiente: '' },
++    },
++    reglas: {
++      etiqueta: 'Reglas',
++      titulo: 'Reglas de',
++      acento: 'participación',
++      entrada: 'Lo que necesitas saber antes de postular un trabajo o un póster.',
++      guia: 'Plantilla y guía para autores',
++      formato: 'Formato para autores (Word)',
++      formatoAyuda: 'Descargar el formato para autores (documento de Word)',
++      pdfPendiente: 'PDF de reglas pendiente',
++      pdf: 'Descargar reglas (PDF)',
++    },
++    conferencistas: {
++      etiqueta: 'Conferencistas',
++      titulo: 'Conferencistas',
++      acento: 'invitados',
++      foto: (nombre) => `Foto de ${nombre}`,
++      verBio: 'Ver biografía',
++      ocultarBio: 'Ocultar biografía',
++      pronto: 'Próximamente anunciaremos a los conferencistas invitados.',
++    },
++    sede: {
++      etiqueta: 'Sede',
++      titulo: 'Sede y',
++      acento: 'cómo llegar',
++      horario: 'Horario',
++      jornadas: (lista) => `De ${lista.join(' y de ')}`,
++      aforo: 'Aforo máximo',
++      personas: (n) => `${n} personas`,
++      maps: 'Cómo llegar · Maps',
++      waze: 'Abrir en Waze',
++      mapa: (nombre) => `Mapa de ${nombre}`,
++      sinMapa: 'El mapa aparece cuando se confirme la dirección.',
++    },
++    avales: {
++      etiqueta: 'Avales',
++      titulo: 'Avales y',
++      acento: 'aliados',
++      externo: (nombre) => `${nombre} (abre en otra pestaña)`,
++    },
++    pendiente: 'Dato pendiente por confirmar',
++    fecha: { porDefinir: 'Por definir', al: 'al' },
++  },
++
++  en: {
++    documento: {
++      titulo: 'Convergent Technologies 2027 · 1st International Congress',
++      descripcion:
++        '1st International Congress on Convergent Technologies and Responsible Design for Life, Health and Human Well-being. August 19, 2027, Barranquilla, Colombia.',
++      saltar: 'Skip to content',
++    },
++    idioma: { otro: 'es', corto: 'ES', nombre: 'Español', ayuda: 'Ver esta página en español' },
++    nav: {
++      logo: '1st International Congress on Convergent Technologies and Responsible Design — home',
++      principal: 'Main',
++      cta: 'Pre-register',
++      cerrar: 'Close',
++      menu: 'Menu',
++    },
++    hero: {
++      pilares: '// 3 pillars',
++      fecha: '// date',
++      inauguracion: 'Opening',
++      titulo: ['CONVERGENT', 'TECHNOLOGIES'],
++      edicion: '1st ed.',
++      resumen: (dias, caps) => `${dias} ${dias === 1 ? 'day' : 'days'} · ${caps} chapters.`,
++      memorias: 'Proceedings with ISBN + DOI.',
++      niveles: 'Undergraduate and graduate.',
++      cta: 'Pre-register',
++      convocatoria: 'See call for papers',
++      sede: 'Venue',
++    },
++    cuenta: {
++      comenzo: 'The congress has started!',
++      faltan: (d, h, m) => `${d} days, ${h} hours and ${m} minutes until the opening`,
++      inauguracion: 'Opening',
++      en: ' in',
++      unidades: ['Days', 'Hours', 'Min', 'Sec'],
++    },
++    congreso: {
++      etiqueta: 'The congress',
++      titulo: 'One congress,',
++      acento: 'three pillars',
++      cifras: 'Key figures of the congress',
++      pilares: 'Thematic pillars',
++      pilar: 'Pillar',
++      chips: (n) => `Chapters of pillar ${n}`,
++      tambien: 'Also contributing:',
++    },
++    capitulos: {
++      etiqueta: 'Chapters and societies',
++      titulo: 'Eight chapters,',
++      acento: 'one question',
++      entrada:
++        'Each technical chapter brings a theme to the congress. Choose a pillar to see which chapters make it up and how they converge toward the center.',
++      tema: 'Theme',
++      pilar: 'Pillar',
++      aporta: (n) => `also contributes to pillar ${n}`,
++      filtros: 'Highlight chapters by pillar',
++      todos: 'All chapters',
++      lista: 'Participating chapters',
++      resaltados: (n, pilar, m) =>
++        `${n} chapters of the ${pilar} pillar highlighted${m ? `, plus ${m} that also contribute` : ''}.`,
++      mostrados: (n) => `Showing all ${n} chapters.`,
++    },
++    tarifas: {
++      etiqueta: 'Rates',
++      titulo: 'Choose your',
++      acento: 'rate',
++      entrada:
++        'Two categories, in Colombian pesos (COP). Early bird runs until April 30, 2027; the regular rate applies from May 1.',
++      empiezaEn: 'The regular rate starts in',
++      faltan: (d) => `${d} days: early bird ends on April 30, 2027 at 11:59 p.m., Colombia time.`,
++      cerrada: 'Closed',
++      vigente: 'Current',
++      inauguracion: 'Opening',
++      regularDesde: 'Regular rate in effect since May 1, 2027.',
++      periodoVigente: (nombre) => `${nombre} now`,
++      precio: (p) => `Current price: ${p} Colombian pesos.`,
++      antes: 'Before ',
++      ahorras: ['You save ', ' if you register early bird.'],
++      cta: 'Pre-register',
++      lista: 'Rates by category',
++      notas: 'Payment information',
++    },
++    preguntas: {
++      etiqueta: 'FAQ',
++      titulo: 'Frequently asked',
++      acento: 'questions',
++      entrada: 'What people ask us most about the congress, registration and publishing papers.',
++      otra: 'Another question?',
++      contacto: 'Official contact channels: coming soon.',
++    },
++    fechas: {
++      etiqueta: 'Call for papers',
++      titulo: 'Key',
++      acento: 'dates',
++      entrada: 'All dates are in Colombia time. The next one is highlighted automatically.',
++      estado: { vencida: 'Closed', proxima: 'Next', futura: '', pendiente: '' },
++    },
++    reglas: {
++      etiqueta: 'Rules',
++      titulo: 'Participation',
++      acento: 'rules',
++      entrada: 'What you need to know before submitting a paper or a poster.',
++      guia: 'Author template and guide',
++      formato: 'Author format (Word)',
++      formatoAyuda: 'Download the author format (Word document, in Spanish)',
++      pdfPendiente: 'Rules PDF pending',
++      pdf: 'Download rules (PDF)',
++    },
++    conferencistas: {
++      etiqueta: 'Speakers',
++      titulo: 'Invited',
++      acento: 'speakers',
++      foto: (nombre) => `Photo of ${nombre}`,
++      verBio: 'Show biography',
++      ocultarBio: 'Hide biography',
++      pronto: 'We will announce the invited speakers soon.',
++    },
++    sede: {
++      etiqueta: 'Venue',
++      titulo: 'Venue and',
++      acento: 'how to get there',
++      horario: 'Schedule',
++      jornadas: (lista) => `From ${lista.join(' and from ')}`,
++      aforo: 'Maximum capacity',
++      personas: (n) => `${n} people`,
++      maps: 'Directions · Maps',
++      waze: 'Open in Waze',
++      mapa: (nombre) => `Map of ${nombre}`,
++      sinMapa: 'The map will appear once the address is confirmed.',
++    },
++    avales: {
++      etiqueta: 'Endorsements',
++      titulo: 'Endorsements and',
++      acento: 'partners',
++      externo: (nombre) => `${nombre} (opens in a new tab)`,
++    },
++    pendiente: 'Pending confirmation',
++    fecha: { porDefinir: 'To be confirmed', al: 'to' },
++  },
++}
++
++/** Textos del idioma de la página. */
++export const ui = textosUI[idioma]
+diff --git a/frontend/src/lib/format.js b/frontend/src/lib/format.js
+index 1357d89..8decd1b 100644
+--- a/frontend/src/lib/format.js
++++ b/frontend/src/lib/format.js
+@@ -1,4 +1,6 @@
+-const cop = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 })
++import { LOCALE } from '../i18n/idioma.js'
+ 
+-/** 55000 → "$55.000" (pesos colombianos, sin decimales). */
++const cop = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
++
++/** 55000 → "$55.000" en español y "$55,000" en inglés (pesos colombianos, sin decimales). */
+ export const formatoCOP = (n) => `$${cop.format(n)}`
+diff --git a/frontend/src/main.jsx b/frontend/src/main.jsx
+index 25c8d4f..947c5cb 100644
+--- a/frontend/src/main.jsx
++++ b/frontend/src/main.jsx
+@@ -13,7 +13,12 @@ import './styles/tarifas.css'
+ import './styles/faq.css'
+ import './styles/secciones.css'
+ import './styles/preinscripcion.css'
++import './styles/idioma.css'
+ import App from './App.jsx'
++import { aplicarIdiomaAlDocumento } from './i18n/documento.js'
++
++// HU-40: idioma, título y descripción de la página antes de pintar
++aplicarIdiomaAlDocumento()
+ 
+ createRoot(document.getElementById('root')).render(
+   <StrictMode>
+diff --git a/frontend/src/styles/idioma.css b/frontend/src/styles/idioma.css
+new file mode 100644
+index 0000000..6978bcb
+--- /dev/null
++++ b/frontend/src/styles/idioma.css
+@@ -0,0 +1,63 @@
++/* HU-40 · Cambio de idioma en el menú. Mismo lenguaje visual que «Preinscríbete»:
++   letra mono en mayúsculas, dorado al pasar el cursor. */
++.nav__fin {
++  justify-self: end;
++  display: flex;
++  align-items: center;
++  gap: clamp(14px, 2vw, 32px);
++}
++
++.idioma {
++  display: inline-flex;
++  align-items: center;
++  gap: 8px;
++  min-height: 44px;
++  padding: 0 10px;
++  border: 1px solid var(--line-strong);
++  border-radius: 999px;
++  font: 500 max(0.71875rem, calc(11.5 * var(--u))) / 1 var(--font-mono);
++  letter-spacing: 0.14em;
++  text-transform: uppercase;
++  color: var(--ink);
++  white-space: nowrap;
++  transition:
++    color 0.25s var(--ease-out),
++    border-color 0.25s var(--ease-out);
++}
++
++.idioma:hover {
++  color: var(--gold-200);
++  border-color: var(--gold);
++}
++
++.idioma__icono svg {
++  display: block;
++  width: 1.3em;
++  height: 1.3em;
++  color: var(--gold);
++}
++
++/* El nombre completo («English») solo cuando hay espacio */
++.idioma__nombre {
++  display: none;
++}
++
++@media (min-width: 90em) {
++  .idioma__nombre {
++    display: inline;
++    opacity: 0.7;
++    letter-spacing: 0.08em;
++    text-transform: none;
++  }
++}
++
++/* Menú de botón (mismo corte que nav.css): logo | idioma | Menú */
++@media (max-width: 60em), (max-aspect-ratio: 1249/1000) {
++  .nav__bar {
++    grid-template-columns: 1fr auto auto;
++  }
++
++  .nav__fin {
++    gap: 0;
++  }
++}
+-- 
+2.43.0
+

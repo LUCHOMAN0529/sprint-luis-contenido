@@ -1,6 +1,8 @@
 # Título
 
-Secciones HU-06 a HU-10: fechas clave, reglas, conferencistas, sede y avales
+Sprints 1 a 3 de Luis: secciones HU-06 a HU-10, preinscripción (HU-18 a HU-21) y versión en inglés (HU-40)
+
+(Si el PR del Sprint 1 ya está abierto con esta rama, no abras otro: los commits nuevos aparecen solos en ese PR. Solo cambia el título y pega esta descripción.)
 
 # Descripción (copiar desde aquí)
 
@@ -23,7 +25,29 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 - Reglas: botón que descarga `public/formato-autores-tc2027.docx`, el formato propio del congreso para presentar trabajos (estilo de conferencias IEEE, con las reglas escritas dentro).
 - `pruebas/`: 10 pruebas de los datos (`npx -y -p vitest vitest run pruebas`), sin cambiar `package.json`.
 
-## Cambios en archivos de Adam (por la fecha nueva: 19 de agosto de 2027, un solo día)
+## Sprint 2 · Preinscripción en ventana modal (HU-18 a HU-21)
+
+- `components/Preinscripcion.jsx`: ventana (`<dialog>`) que se abre desde «Preinscríbete» (hero y menú) y desde el botón «Preinscribirme» de cada tarifa, con esa tarifa ya elegida (HU-18).
+- HU-19: se puede cambiar de tarifa dentro de la ventana sin perder lo escrito. Si elige la tarifa de miembro, pide el vínculo (IEEE o Unisimón) y, si es IEEE, el número de membresía.
+- HU-20: validación de cada campo al salir de él y al enviar. Arriba aparece un resumen de errores que recibe el foco; cada error queda enlazado a su campo para el lector de pantalla.
+- HU-21: pantalla de confirmación con un código `TC27-XXXXXX`, el resumen y los pasos que siguen.
+- Lógica en `lib/preinscripcion.js` (validación, cambio de plan, precio vigente) y textos en `data/preinscripcion.js`.
+- **Modo de prueba:** `ENDPOINT_PREINSCRIPCION = 'PENDIENTE'`. Mientras no se defina a dónde llegan, la ventana valida y confirma, pero no envía nada y lo dice en pantalla.
+- El aviso de privacidad es el borrador del paquete y se muestra marcado «en revisión por la Oficina Jurídica».
+- Cambios en archivos de Adam: `Hero.jsx` y `Navbar.jsx` (los botones van a `#preinscripcion`), `Tarifas.jsx` («Preinscripción en línea · próximamente» pasa a ser el botón «Preinscribirme») y `App.jsx`.
+
+## Sprint 3 · Versión en inglés (HU-40)
+
+- Botón ES/EN en el menú, también visible en celular. Recarga la página con `?lang=en` o `?lang=es`, conserva la sección donde estaba la persona y recuerda la elección para la próxima visita.
+- Cambian `<html lang>`, el título de la pestaña y la descripción.
+- Textos de botones y etiquetas en `i18n/ui.js` (español e inglés juntos). Datos en inglés en `data/en/`: toman fechas, precios e ids de los archivos en español, así una fecha o un precio se cambia en un solo lugar.
+- Los componentes leen los datos desde `i18n/contenido.js`, que entrega el idioma de la página.
+- Fechas y precios con formato en inglés: «August 19, 2027», «$55,000».
+- La preinscripción también está traducida. En inglés, el aviso de privacidad aclara que es una traducción no oficial y que prevalece el español. El formulario envía el idioma elegido.
+- `pruebas/idioma.test.js` revisa que cada texto en español tenga su versión en inglés y que no cambie ningún dato.
+- Toca todos los componentes de Adam, pero solo para cambiar el texto fijo por `ui.…`; su diseño y su lógica quedan igual.
+
+## Cambios en archivos de Adam (Sprint 1, por la fecha nueva: 19 de agosto de 2027, un solo día)
 
 - `data/congreso.js`:
   - `fechaISO`, `fechaTexto`, `dias` e `inauguracion` con la fecha nueva, y `cifras.dias: 1`.
@@ -39,7 +63,9 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 2. Bajar por toda la página y probar el menú «Convocatoria» y el botón «Ver convocatoria».
 3. En Sede, abrir «Cómo llegar · Maps» y «Abrir en Waze» desde un celular.
 4. En Reglas, descargar el formato para autores.
-5. `npm run build` y `npx -y -p vitest vitest run pruebas` (10 pruebas).
+5. Preinscripción: abrirla desde el hero y desde una tarifa, enviar vacío (salen los errores), cambiar de tarifa, llenar y enviar (sale la confirmación). Cerrar con Esc.
+6. Inglés: tocar «EN» en el menú, recorrer la página y la preinscripción, y volver con «ES».
+7. `npm run build` y `npx -y -p vitest vitest run pruebas` (29 pruebas).
 
 ## Pendiente (no es del código)
 
@@ -47,6 +73,8 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 - HU-08: permiso de la Presidencia de la Rama para usar los logos, y el enlace de la Rama. En `data/congreso.js` hay un comentario que dice «no se usa el logo de IEEE ni el de ninguna sociedad»: confirmar si eso aplica también a la franja de avales.
 - HU-09: fecha de apertura de la convocatoria (sale «Por definir»).
 - HU-10: idioma y máximo de autores (Comité científico) y PDF de reglas. El formato para autores trae tres indicaciones para que el comité las confirme: versión anónima para la revisión doble ciego, aval de ética si hay datos de personas e imágenes de al menos 300 ppp.
+- HU-18 a HU-21: definir con Laura a dónde llegan las preinscripciones (el backend todavía no tiene código) y que Jurídica apruebe el aviso de privacidad.
+- HU-40: revisar la traducción con alguien del comité. El logo del menú y el formato para autores siguen en español.
 - Sede: el mapa busca «Universidad Simón Bolívar Sede 3, Barranquilla». Con la dirección marcaba el Teatro José Consuegra Higgins.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
