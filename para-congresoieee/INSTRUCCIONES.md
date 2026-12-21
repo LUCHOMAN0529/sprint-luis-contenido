@@ -1,9 +1,11 @@
 # HU-06 a HU-10 listas para el repo CongresoIEEE (rama feat/hero-responsive)
 
-Versión en **JavaScript (JSX)** y con el **tema oscuro** del sitio, hecha sobre
-`feat/hero-responsive`. Solo agrega archivos nuevos y 10 líneas en `App.jsx`
-(imports y las 5 etiquetas debajo de `<Hero />`). No cambia `package.json`
-ni los estilos del hero.
+Hecha sobre `feat/hero-responsive` con la misma organización y estilo del código
+del hero: componentes en `src/components/`, estilos BEM en `src/styles/secciones.css`
+(cargado en `main.jsx`), `HudFrame`, botones `.btn` e iconos del equipo.
+Solo agrega archivos y cambia 3: `App.jsx` (imports y las 5 secciones debajo de
+`<Hero />`), `main.jsx` (una línea: el CSS) y `README.md` (la estructura).
+No cambia `package.json`, `tokens.css`, `hero.css` ni `nav.css`.
 
 ![Página completa](captura-pagina-completa.png)
 
@@ -25,7 +27,7 @@ Luego abrir el pull request hacia `feat/hero-responsive` (o la rama que diga Lau
 
 1. `git checkout -b luis/sprint1-contenido`
 2. Copiar la carpeta `frontend/` de aquí encima de `frontend/` del repo
-   (solo trae archivos nuevos y `src/App.jsx`).
+   (trae los archivos nuevos y `App.jsx`, `main.jsx` y `README.md` ya editados).
 3. `cd frontend && npm run build`
 4. `git add -A && git commit -m "feat(contenido): secciones HU-06 a HU-10"` y push.
 
@@ -33,19 +35,21 @@ Luego abrir el pull request hacia `feat/hero-responsive` (o la rama que diga Lau
 
 | Historia | Componente | Datos |
 | --- | --- | --- |
-| HU-06 Sede y cómo llegar | `src/sections/Sede/` | `src/data/sede.js` |
-| HU-07 Conferencistas | `src/sections/Conferencistas/` | `src/data/conferencistas.js` |
-| HU-08 Avales y aliados | `src/sections/Avales/` | `src/data/avales.js` |
-| HU-09 Fechas clave | `src/sections/FechasClave/` | `src/data/fechas.js` |
-| HU-10 Reglas | `src/sections/Reglas/` | `src/data/reglas.js` |
+| HU-06 Sede y cómo llegar | `src/components/Sede.jsx` | `src/data/sede.js` |
+| HU-07 Conferencistas | `src/components/Conferencistas.jsx` | `src/data/conferencistas.js` |
+| HU-08 Avales y aliados | `src/components/Avales.jsx` | `src/data/avales.js` |
+| HU-09 Fechas clave | `src/components/FechasClave.jsx` | `src/data/fechas.js` |
+| HU-10 Reglas | `src/components/Reglas.jsx` | `src/data/reglas.js` |
 
 - **Una sola fecha:** Fechas clave toma el congreso de `src/data/congreso.js`
   (`fechaISO` y `cifras.dias`), la misma que usa la cuenta regresiva. Para
   cambiar la fecha del congreso se cambia solo ahí.
 - Lo que falta dice `PENDIENTE` y se ve resaltado en dorado. No se marca una
   historia como Hecho mientras le quede un PENDIENTE.
-- Estilos: CSS Modules + `sections/secciones.css`, usando las variables de
-  `styles/tokens.css` del equipo (`--ink`, `--cyan`, `--gold`, `--line`…).
+- Estilos: `src/styles/secciones.css` con clases BEM (`seccion__title`,
+  `fechas__item--proxima`…) y las variables de `tokens.css` del equipo.
+- `Seccion.jsx` es la envoltura común (etiqueta `// …` + título) y
+  `Pendiente.jsx` pinta los datos que faltan.
 
 ## Verificado
 

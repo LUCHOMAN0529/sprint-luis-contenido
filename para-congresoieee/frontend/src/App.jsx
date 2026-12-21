@@ -1,10 +1,10 @@
 import Navbar from './components/Navbar.jsx'
 import Hero from './components/Hero.jsx'
-import FechasClave from './sections/FechasClave/FechasClave.jsx'
-import Reglas from './sections/Reglas/Reglas.jsx'
-import Conferencistas from './sections/Conferencistas/Conferencistas.jsx'
-import Sede from './sections/Sede/Sede.jsx'
-import Avales from './sections/Avales/Avales.jsx'
+import FechasClave from './components/FechasClave.jsx'
+import Reglas from './components/Reglas.jsx'
+import Conferencistas from './components/Conferencistas.jsx'
+import Sede from './components/Sede.jsx'
+import Avales from './components/Avales.jsx'
 
 export default function App() {
   return (

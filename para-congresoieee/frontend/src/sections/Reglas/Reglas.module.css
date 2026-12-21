@@ -1,5 +1,0 @@
-.bloques { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
-.bloque { border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem 1.5rem; background: rgba(3, 12, 28, 0.45); }
-.bloque ul { margin: 0; padding-left: 1.2rem; }
-.bloque li + li { margin-top: 0.4rem; }
-.acciones { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: center; margin-top: 2rem; }
