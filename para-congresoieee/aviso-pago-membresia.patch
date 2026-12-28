@@ -1,0 +1,636 @@
+From 17fa7b66378ac375a0df418a2daf860fefbda772 Mon Sep 17 00:00:00 2001
+From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 16:46:15 +0000
+Subject: [PATCH] =?UTF-8?q?feat(pago):=20aviso=20de=20no=20reembolso=20ant?=
+ =?UTF-8?q?es=20de=20pagar,=20pol=C3=ADtica=20de=20pagos=20y=20reglas=20pa?=
+ =?UTF-8?q?ra=20la=20membres=C3=ADa=20IEEE?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Al pulsar pagar aparece un aviso en pantalla: "El monto pagado no es
+  reembolsable", con la política de pagos y el botón Aceptar y pagar. Wompi
+  se abre solo después de aceptar. La política es un borrador hasta que la
+  Rama la apruebe.
+- La IEEE no aprobó su validador: la Rama definió reglas propias. El número
+  debe ser numérico, cumplir una regla que se configura en el .env (no va en
+  el código) y no estar usado en otra preinscripción. Si no pasa, solo se
+  muestra "Membresía no existente".
+- La ventana de preinscripción ya no se reinicia al cerrar el aviso.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
+---
+ backend/.env.example                        |  5 ++
+ backend/LEEME.md                            | 35 +++++---
+ backend/pruebas/wompi.test.js               | 32 ++++++-
+ backend/src/app.js                          | 13 ++-
+ backend/src/membresia.js                    | 41 +++++----
+ backend/src/servidor.js                     |  2 +
+ frontend/src/components/PagoInscripcion.jsx | 99 +++++++++++++++------
+ frontend/src/components/Preinscripcion.jsx  |  5 +-
+ frontend/src/data/en/preinscripcion.js      | 29 ++++--
+ frontend/src/data/preinscripcion.js         | 33 ++++++-
+ frontend/src/i18n/contenido.js              |  2 +
+ frontend/src/styles/preinscripcion.css      | 38 ++++++++
+ 12 files changed, 267 insertions(+), 67 deletions(-)
+
+diff --git a/backend/.env.example b/backend/.env.example
+index 639e04a..c867655 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -16,3 +16,8 @@ ORIGEN_FRONTEND=http://localhost:5173
+ # Clave para las rutas de administración (verificar membresías IEEE a mano).
+ # Pon una frase larga y secreta, distinta para cada computador. No la compartas por chat.
+ ADMIN_TOKEN=
++
++# Reglas de la Rama para aceptar un número de membresía IEEE. Son SECRETAS:
++# pide los valores a la Rama y no los escribas en el código ni en GitHub.
++# Formato: dígitos separados por comas. Si se deja vacío, las membresías se verifican a mano.
++MEMBRESIA_PREFIJOS=
+diff --git a/backend/LEEME.md b/backend/LEEME.md
+index f97b28d..7dee1f7 100644
+--- a/backend/LEEME.md
++++ b/backend/LEEME.md
+@@ -13,7 +13,7 @@ El archivo `.env` nunca se sube a GitHub.
+ 
+ ## Estados
+ 
+-- **Preinscrito**: falta plata por pagar, o falta verificar la membresía IEEE.
++- **Preinscrito**: falta plata por pagar (o, sin reglas en el `.env`, falta verificar la membresía IEEE).
+ - **Inscrito**: el pago está completo y, si eligió la tarifa de miembro, la membresía está verificada.
+ 
+ ## Pago por cuotas
+@@ -22,30 +22,45 @@ El archivo `.env` nunca se sube a GitHub.
+ - Todas tienen que quedar pagadas **antes del 1 de agosto de 2027** (`CIERRE_INSCRIPCIONES` en
+   `frontend/src/data/congreso.js`). Desde esa fecha el servidor ya no recibe pagos.
+ - El plan, y con él el precio, queda fijo con el primer pago aprobado.
+-- Antes de pagar, la persona tiene que aceptar que **el dinero no será reembolsado después de su pago**.
++- Antes de pagar, la persona tiene que aceptar en un aviso que **el monto pagado no es reembolsable**.
+ - Para pagar la siguiente cuota, la persona vuelve a la ventana de preinscripción con su código y su documento.
+ 
+-## Verificar la membresía IEEE (a mano, por ahora)
++## Membresía IEEE
++
++La IEEE no aprobó el acceso a su validador, así que la Rama definió reglas propias:
++
++- El número tiene que ser solo dígitos (8 o 9).
++- Tiene que cumplir una regla secreta de la Rama. Va en `MEMBRESIA_PREFIJOS` del `.env`: pide el valor a la Rama
++  y **no lo escribas en el código, en GitHub ni en el chat**.
++- Un número ya usado en otra preinscripción no se acepta.
++
++Si un número no pasa, la persona solo ve **"Membresía no existente"**, sin saber por qué.
++Si `MEMBRESIA_PREFIJOS` está vacío, las membresías quedan "por verificar" y la Rama las revisa a mano.
++
++### Revisar o rechazar a mano
+ 
+-La IEEE tiene una API de validación de membresía, pero hay que pedirla para este evento a IEEE Meetings & Events.
+-Mientras no esté, un directivo de la Rama revisa cada número en el **Membership Validator** de vTools,
+-entrando con su cuenta IEEE, y lo marca aquí.
+ Cambia `TU_CLAVE` por el `ADMIN_TOKEN` del `.env`. Estos comandos son para PowerShell.
+ 
+-Ver quién está por verificar:
++Ver las membresías (agrega `?todas=1` para ver también las ya verificadas):
+ 
+ ```
+-Invoke-RestMethod http://localhost:3000/api/admin/membresias -Headers @{ Authorization = "Bearer TU_CLAVE" }
++Invoke-RestMethod "http://localhost:3000/api/admin/membresias?todas=1" -Headers @{ Authorization = "Bearer TU_CLAVE" }
+ ```
+ 
+-Marcar un número como verificado (o `rechazada` si no existe):
++Marcar un número como `verificada` o `rechazada`:
+ 
+ ```
+-Invoke-RestMethod -Method Post http://localhost:3000/api/admin/preinscripciones/TC27-XXXXXX/membresia -Headers @{ Authorization = "Bearer TU_CLAVE" } -ContentType "application/json" -Body '{"estado":"verificada"}'
++Invoke-RestMethod -Method Post http://localhost:3000/api/admin/preinscripciones/TC27-XXXXXX/membresia -Headers @{ Authorization = "Bearer TU_CLAVE" } -ContentType "application/json" -Body '{"estado":"rechazada"}'
+ ```
+ 
+ Si se rechaza, la inscripción pasa a la tarifa de no miembro y la persona paga la diferencia.
+ 
++## Aviso antes de pagar y política de pagos
++
++Al pulsar pagar aparece un aviso en pantalla: **"El monto pagado no es reembolsable."**, con la política de pagos
++y el botón **Aceptar y pagar**. Wompi se abre solo después de aceptar. La política es un borrador
++(`POLITICA_PAGOS_APROBADA = false` en `frontend/src/data/preinscripcion.js`) hasta que la Rama la apruebe.
++
+ ## Correos
+ 
+ Los mensajes de preinscrito, cuota recibida, inscrito y membresía rechazada ya están escritos en
+diff --git a/backend/pruebas/wompi.test.js b/backend/pruebas/wompi.test.js
+index 80f155a..5afb094 100644
+--- a/backend/pruebas/wompi.test.js
++++ b/backend/pruebas/wompi.test.js
+@@ -5,6 +5,7 @@ const { configurarWompi, firmaIntegridad, eventoValido, sha256 } = require('../s
+ const { crearApp } = require('../src/app.js')
+ const { crearAlmacen } = require('../src/almacen.js')
+ const { crearCorreos } = require('../src/correos.js')
++const { crearVerificadorIEEE } = require('../src/membresia.js')
+ 
+ const LLAVES = {
+   WOMPI_LLAVE_PUBLICA: 'pub_test_abc',
+@@ -63,7 +64,7 @@ const formulario = {
+   autorizaDatos: true,
+ }
+ 
+-async function servidor({ ahora, transacciones = {}, adminToken } = {}) {
++async function servidor({ ahora, transacciones = {}, adminToken, verificador } = {}) {
+   const correos = crearCorreos({ enviar: () => {} })
+   const fetchImpl = async (url) => {
+     const tx = transacciones[url.split('/').pop()]
+@@ -76,6 +77,7 @@ async function servidor({ ahora, transacciones = {}, adminToken } = {}) {
+     fetchImpl,
+     adminToken,
+     correos,
++    verificador,
+   })
+   const s = app.listen(0)
+   const base = `http://localhost:${s.address().port}/api`
+@@ -291,3 +293,31 @@ test('membresía IEEE: inscrito solo si se verifica; si se rechaza, paga la dife
+     cerrar()
+   }
+ })
++
++test('reglas de la Rama para la membresía: mensaje genérico y sin números repetidos', async () => {
++  // El prefijo real está en el .env de la Rama; aquí se usa uno inventado.
++  const { pedir, wompiResponde, cerrar } = await servidor({
++    ahora: () => Date.parse('2027-01-10T15:00:00Z'),
++    verificador: crearVerificadorIEEE({ MEMBRESIA_PREFIJOS: '5' }),
++  })
++  try {
++    const miembro = (numeroIEEE, documento = '1045678901') =>
++      pedir('/preinscripciones', { ...formulario, plan: 'miembro', numeroIEEE, documento })
++    const mala = await miembro('41234567')
++    assert.equal(mala.status, 422)
++    assert.deepEqual(mala.json.errores, { numeroIEEE: 'membresiaNoExiste' })
++
++    const buena = await miembro('51234567')
++    assert.equal(buena.status, 201)
++    assert.equal(buena.json.membresia, 'verificada')
++
++    const repetida = await miembro('51234567', '2233445566')
++    assert.deepEqual(repetida.json.errores, { numeroIEEE: 'membresiaNoExiste' })
++
++    // Pasó las reglas: con el pago completo queda inscrito de una vez
++    const pago = await pedir(`/preinscripciones/${buena.json.codigo}/pago`, { aceptaNoReembolso: true })
++    assert.equal((await wompiResponde(buena.json.codigo, pago)).json.estado, 'inscrito')
++  } finally {
++    cerrar()
++  }
++})
+diff --git a/backend/src/app.js b/backend/src/app.js
+index 54120dc..641d6fd 100644
+--- a/backend/src/app.js
++++ b/backend/src/app.js
+@@ -191,6 +191,12 @@ async function crearApp({
+     const errores = reglas.validarFormulario(f)
+     if (!reglas.TIPOS_DOCUMENTO.includes(f.tipoDocumento)) errores.tipoDocumento = 'requerido'
+     if (!precioDe(f.plan)) errores.plan = 'requerido'
++    if (f.plan === 'miembro' && !errores.numeroIEEE) {
++      // Reglas de la Rama (secretas) y sin números repetidos. La respuesta no dice cuál falló.
++      const numero = f.numeroIEEE.replace(/\D/g, '')
++      const repetido = almacen.todos().some((r) => r.datos.plan === 'miembro' && r.datos.numeroIEEE === numero)
++      if (!verificador.numeroValido(numero) || repetido) errores.numeroIEEE = 'membresiaNoExiste'
++    }
+     if (Object.keys(errores).length > 0) return res.status(422).json({ errores })
+ 
+     let codigo
+@@ -205,7 +211,12 @@ async function crearApp({
+       datos,
+       membresia:
+         datos.plan === 'miembro'
+-          ? { estado: await verificador.verificar(datos.numeroIEEE), actualizado: new Date(ahora()).toISOString() }
++          ? {
++              // Con reglas configuradas, el número que las pasa queda verificado.
++              // Sin reglas en el .env, la Rama lo verifica a mano.
++              estado: verificador.modo === 'reglas' ? 'verificada' : 'por_verificar',
++              actualizado: new Date(ahora()).toISOString(),
++            }
+           : null,
+       planPago: null,
+       intentos: [],
+diff --git a/backend/src/membresia.js b/backend/src/membresia.js
+index 9e21d99..732917d 100644
+--- a/backend/src/membresia.js
++++ b/backend/src/membresia.js
+@@ -1,29 +1,32 @@
+-// Verificación de la membresía IEEE (tarifa de miembro).
++// Validación de la membresía IEEE (tarifa de miembro).
+ //
+-// La IEEE tiene una API de validación de membresía, pero es restringida: la aprueba
+-// IEEE Meetings & Events para sistemas de inscripción y se pide por cada evento.
+-// Cuando la Rama la consiga, aquí va la consulta real (con las credenciales en .env).
+-// No se inventa el formato de esa API: se escribe con la documentación que entregue la IEEE.
++// La IEEE no aprobó el acceso a su validador, así que la Rama definió reglas propias.
++// Las reglas son SECRETAS: los dígitos permitidos al inicio del número van en el .env
++// (MEMBRESIA_PREFIJOS, separados por comas) y nunca en el código, porque los parches
++// de este proyecto están en un repositorio público. Pide los valores a la Rama.
+ //
+-// Mientras tanto la verificación es MANUAL: un directivo de la Rama revisa cada número
+-// en el Membership Validator de vTools (con su cuenta IEEE) y lo marca como verificado
+-// o rechazado con la ruta de administración (ver README del backend).
++// Si un número no pasa, la persona solo ve "Membresía no existente": no se le dice por qué.
++// Además, un mismo número no se puede usar en dos preinscripciones (eso lo revisa app.js).
++// La Rama todavía puede marcar a mano una membresía como rechazada (ver LEEME.md).
+ 
+ const ESTADOS_MEMBRESIA = ['por_verificar', 'verificada', 'rechazada']
+ 
+-/** Devuelve el verificador según el .env. Hoy solo existe el modo manual. */
++/** Lee los prefijos del .env: "a,b" → ['a', 'b']. */
++const leerPrefijos = (v) =>
++  String(v ?? '')
++    .split(',')
++    .map((p) => p.trim())
++    .filter((p) => /^\d+$/.test(p))
++
+ function crearVerificadorIEEE(env = {}) {
+-  if (env.IEEE_API_URL) {
+-    // Falta la documentación oficial de la API: no se activa a ciegas.
+-    console.warn(
+-      '⚠ IEEE_API_URL está en .env, pero la conexión con la API de la IEEE aún no está hecha: se usa la verificación manual.',
+-    )
+-  }
++  const prefijos = leerPrefijos(env.MEMBRESIA_PREFIJOS)
+   return {
+-    modo: 'manual',
+-    /** Estado inicial de la membresía de una preinscripción nueva. */
+-    async verificar(/* numeroIEEE */) {
+-      return 'por_verificar'
++    modo: prefijos.length ? 'reglas' : 'sin_reglas',
++    /** ¿El número cumple las reglas de la Rama? (el formato de dígitos ya lo revisó el formulario) */
++    numeroValido(numero) {
++      const n = String(numero ?? '')
++      if (!/^\d+$/.test(n)) return false
++      return prefijos.length === 0 || prefijos.some((p) => n.startsWith(p))
+     },
+   }
+ }
+diff --git a/backend/src/servidor.js b/backend/src/servidor.js
+index 7156f0f..6d9520e 100644
+--- a/backend/src/servidor.js
++++ b/backend/src/servidor.js
+@@ -20,6 +20,8 @@ async function main() {
+     adminToken: process.env.ADMIN_TOKEN || undefined,
+     verificador: crearVerificadorIEEE(process.env),
+   })
++  if (!process.env.MEMBRESIA_PREFIJOS)
++    console.warn('⚠ Falta MEMBRESIA_PREFIJOS en backend/.env: las membresías IEEE quedan por verificar a mano.')
+   if (!process.env.ADMIN_TOKEN)
+     console.warn('⚠ Falta ADMIN_TOKEN en backend/.env: no se pueden verificar membresías IEEE.')
+   app.listen(puerto, () => console.log(`API lista en http://localhost:${puerto}`))
+diff --git a/frontend/src/components/PagoInscripcion.jsx b/frontend/src/components/PagoInscripcion.jsx
+index 9413d30..67142b0 100644
+--- a/frontend/src/components/PagoInscripcion.jsx
++++ b/frontend/src/components/PagoInscripcion.jsx
+@@ -1,5 +1,11 @@
+ import { useRef, useState } from 'react'
+-import { ENDPOINT_PREINSCRIPCION, textosPreinscripcion as T, WIDGET_WOMPI } from '../i18n/contenido.js'
++import {
++  ENDPOINT_PREINSCRIPCION,
++  POLITICA_PAGOS_APROBADA,
++  politicaPagos,
++  textosPreinscripcion as T,
++  WIDGET_WOMPI,
++} from '../i18n/contenido.js'
+ import { LOCALE } from '../i18n/idioma.js'
+ import { formatoCOP } from '../lib/format.js'
+ import { planCuotas } from '../lib/cuotas.js'
+@@ -45,6 +51,33 @@ const fechaLarga = (ms) =>
+     timeZone: 'America/Bogota',
+   }).format(new Date(ms))
+ 
++/** Política de pagos: plegable en el panel, abierta en el aviso antes de pagar. */
++function Politica({ abierta = false, resumen }) {
++  const contenido = (
++    <>
++      {!POLITICA_PAGOS_APROBADA && <p className="pendiente">{politicaPagos.pendiente}</p>}
++      <ul>
++        {politicaPagos.puntos.map((p) => (
++          <li key={p}>{p}</li>
++        ))}
++      </ul>
++    </>
++  )
++  if (abierta)
++    return (
++      <div className="prein__politica">
++        <h4>{politicaPagos.titulo}</h4>
++        {contenido}
++      </div>
++    )
++  return (
++    <details className="prein__politica">
++      <summary>{resumen}</summary>
++      {contenido}
++    </details>
++  )
++}
++
+ /**
+  * Pago de la inscripción: completo o por cuotas, con el aviso de no reembolso.
+  * `cuenta` es lo que devuelve el servidor (estado, total, pagado, plan de cuotas…).
+@@ -54,8 +87,7 @@ const fechaLarga = (ms) =>
+ export default function PagoInscripcion({ cuenta, documento, alActualizar, antesDeWompi, despuesDeWompi, idDe }) {
+   const [forma, setForma] = useState('completo') // 'completo' | 'cuotas'
+   const [cuotas, setCuotas] = useState(2)
+-  const [acepta, setAcepta] = useState(false)
+-  const [faltaAceptar, setFaltaAceptar] = useState(false)
++  const confirmacion = useRef(null) // aviso de no reembolso, con botón Aceptar
+   // '' | 'abriendo' | 'verificando' | 'error' | 'cerrado' | estado de Wompi (APPROVED, DECLINED, PENDING…)
+   const [pago, setPago] = useState('')
+   const mensajeRef = useRef(null)
+@@ -77,11 +109,14 @@ export default function PagoInscripcion({ cuenta, documento, alActualizar, antes
+     if (r?.ok) alActualizar(r.json)
+   }
+ 
++  /** Antes de pagar: aviso en pantalla de que el monto no es reembolsable. Wompi se abre solo con Aceptar. */
++  const pedirConfirmacion = () => confirmacion.current?.showModal()
++  const aceptar = () => {
++    confirmacion.current?.close()
++    pagar()
++  }
++
+   const pagar = async () => {
+-    if (!acepta) {
+-      setFaltaAceptar(true)
+-      return
+-    }
+     const base = `${ENDPOINT_PREINSCRIPCION}/${encodeURIComponent(cuenta.codigo)}`
+     setPago('abriendo')
+     try {
+@@ -230,27 +265,11 @@ export default function PagoInscripcion({ cuenta, documento, alActualizar, antes
+             </div>
+           )}
+ 
+-          <div className={`prein__noreembolso${faltaAceptar && !acepta ? ' prein__campo--error' : ''}`}>
++          <div className="prein__noreembolso">
+             <p>
+               <strong>{T.pago.noReembolsoTitulo}:</strong> {T.pago.noReembolso}
+             </p>
+-            <div className="prein__casilla">
+-              <input
+-                id={idDe('noreembolso')}
+-                type="checkbox"
+-                checked={acepta}
+-                onChange={(e) => setAcepta(e.target.checked)}
+-                aria-required="true"
+-                aria-invalid={faltaAceptar && !acepta ? true : undefined}
+-                aria-describedby={faltaAceptar && !acepta ? idDe('noreembolso-error') : undefined}
+-              />
+-              <label htmlFor={idDe('noreembolso')}>{T.pago.aceptaNoReembolso}</label>
+-              {faltaAceptar && !acepta && (
+-                <p id={idDe('noreembolso-error')} className="prein__error">
+-                  {T.pago.errorNoReembolso}
+-                </p>
+-              )}
+-            </div>
++            <Politica resumen={T.pago.verPolitica} />
+           </div>
+ 
+           {cuenta.sandbox && <p className="pendiente prein__prueba">{T.pago.sandbox}</p>}
+@@ -272,7 +291,7 @@ export default function PagoInscripcion({ cuenta, documento, alActualizar, antes
+       </p>
+ 
+       {pendiente && cuenta.abierto && cuenta.pagoDisponible && !cuenta.pagoEnProceso && pago !== 'PENDING' && (
+-        <button type="button" className="btn btn--primary" onClick={pagar} disabled={ocupado}>
++        <button type="button" className="btn btn--primary" onClick={pedirConfirmacion} disabled={ocupado}>
+           <span className="btn__label">
+             {etiquetaBoton} · {formatoCOP(siguiente.monto)} COP
+           </span>
+@@ -281,6 +300,34 @@ export default function PagoInscripcion({ cuenta, documento, alActualizar, antes
+           </span>
+         </button>
+       )}
++      <dialog
++        ref={confirmacion}
++        className="prein prein__confirmar"
++        aria-labelledby={idDe('confirmar-titulo')}
++        aria-describedby={idDe('confirmar-aviso')}
++      >
++        <div className="prein__panel">
++          <h3 id={idDe('confirmar-titulo')} className="prein__titulo">
++            {T.pago.confirmarTitulo}
++          </h3>
++          <p id={idDe('confirmar-aviso')} className="prein__confirmar-aviso">
++            {T.pago.confirmarAviso}
++          </p>
++          {siguiente && <p>{T.pago.confirmarMonto(`${formatoCOP(siguiente.monto)} COP`)}</p>}
++          <Politica abierta />
++          <div className="prein__acciones">
++            <button type="button" className="btn btn--primary" onClick={aceptar}>
++              <span className="btn__label">{T.pago.aceptar}</span>
++              <span className="btn__icon">
++                <ArrowIcon />
++              </span>
++            </button>
++            <button type="button" className="btn btn--ghost" onClick={() => confirmacion.current?.close()}>
++              <span className="btn__label">{T.pago.cancelar}</span>
++            </button>
++          </div>
++        </div>
++      </dialog>
+     </section>
+   )
+ }
+diff --git a/frontend/src/components/Preinscripcion.jsx b/frontend/src/components/Preinscripcion.jsx
+index c08d7eb..73ffbf8 100644
+--- a/frontend/src/components/Preinscripcion.jsx
++++ b/frontend/src/components/Preinscripcion.jsx
+@@ -241,7 +241,10 @@ export default function Preinscripcion() {
+       id="preinscripcion"
+       className="prein"
+       aria-labelledby={idDe('titulo')}
+-      onClose={() => estado === 'listo' && !pagandoRef.current && reiniciar()}
++      onClose={(e) => {
++        // Solo cuando se cierra esta ventana, no el aviso de pago que va dentro de ella
++        if (e.target === e.currentTarget && estado === 'listo' && !pagandoRef.current) reiniciar()
++      }}
+       onClick={(e) => e.target === dialogo.current && cerrar()}
+     >
+       <div className="prein__panel">
+diff --git a/frontend/src/data/en/preinscripcion.js b/frontend/src/data/en/preinscripcion.js
+index 2668cb9..a99fbed 100644
+--- a/frontend/src/data/en/preinscripcion.js
++++ b/frontend/src/data/en/preinscripcion.js
+@@ -1,6 +1,20 @@
+ // HU-40 · English texts for the pre-registration window (src/data/preinscripcion.js).
+ // Same keys as the Spanish `textos`; the test in pruebas/idioma.test.js checks that none is missing.
+-export { AVISO_APROBADO, ENDPOINT_PREINSCRIPCION, WIDGET_WOMPI } from '../preinscripcion.js'
++export { AVISO_APROBADO, ENDPOINT_PREINSCRIPCION, POLITICA_PAGOS_APROBADA, WIDGET_WOMPI } from '../preinscripcion.js'
++
++export const politicaPagos = {
++  titulo: 'Payment policy',
++  pendiente: 'Draft: the Branch still has to approve this text. Unofficial translation.',
++  puntos: [
++    'The price depends on your rate and the date: early bird until April 30, 2027 and regular rate from May 1, 2027.',
++    'The member rate is only for IEEE members with a valid membership number.',
++    'You can pay in full or in monthly installments. The price is fixed with your first payment.',
++    'All installments must be paid before August 1, 2027. After that date, payments are not accepted.',
++    'You are pre-registered while part of the payment is pending, and registered once you complete it.',
++    'Payments are made online with Wompi.',
++    'The amount paid is non-refundable, including if you do not attend, do not complete the installments or your paper is rejected.',
++  ],
++}
+ 
+ export const textos = {
+   kicker: 'Pre-registration',
+@@ -14,7 +28,7 @@ export const textos = {
+   numeroIEEE: 'IEEE membership number',
+   numeroIEEEAyuda: '8 or 9 digits. You can find it in your ieee.org account.',
+   miembroNota:
+-    'The member rate is only for IEEE members. The Branch verifies your number with IEEE: you are registered once it is verified. If it cannot be verified, the non-member rate applies and you pay the difference.',
++    'The member rate is only for IEEE members with a valid membership number. Each number can be used for one registration only.',
+   retomarAbrir: 'Already pre-registered? Pay your next installment or check your status',
+   participacionLeyenda: 'How will you take part?',
+   participacion: {
+@@ -88,7 +102,8 @@ export const textos = {
+     correo: 'Write a valid email, for example name@email.com.',
+     indicativo: 'Write the country code with +, for example +57.',
+     telefono: 'Write only the number, 7 to 15 digits, without the country code.',
+-    numeroIEEE: 'The membership number has 8 or 9 digits.',
++    numeroIEEE: 'Use numbers only: the membership number has 8 or 9 digits.',
++    membresiaNoExiste: 'Membership does not exist.',
+     participacion: 'Choose how you will take part.',
+     tituloTrabajo: 'The title must be 5 to 300 characters long.',
+     mayorDeEdad: 'The congress is for people 18 and older.',
+@@ -160,8 +175,12 @@ export const textos = {
+     ahora: 'paid now, when you choose the plan',
+     noReembolsoTitulo: 'Important',
+     noReembolso: 'Payments will not be refunded.',
+-    aceptaNoReembolso: 'I understand and accept that payments will not be refunded.',
+-    errorNoReembolso: 'To pay, confirm that you understand payments will not be refunded.',
++    verPolitica: 'See the payment policy',
++    confirmarTitulo: 'Before you pay',
++    confirmarAviso: 'The amount paid is non-refundable.',
++    confirmarMonto: (monto) => `You are going to pay ${monto} with Wompi.`,
++    aceptar: 'Accept and pay',
++    cancelar: 'Cancel',
+     pagarCuota: (n, total) => `Pay installment ${n} of ${total} with Wompi`,
+     cerrado: 'Registration closed on August 1, 2027: payments are no longer accepted.',
+     enProceso: 'You have a payment in process. Wait for Wompi to confirm it before paying another installment.',
+diff --git a/frontend/src/data/preinscripcion.js b/frontend/src/data/preinscripcion.js
+index 5c054cf..121a248 100644
+--- a/frontend/src/data/preinscripcion.js
++++ b/frontend/src/data/preinscripcion.js
+@@ -15,6 +15,26 @@ export const WIDGET_WOMPI = 'https://checkout.wompi.co/widget.js'
+ /** Aviso de privacidad: borrador del paquete. Falta que lo apruebe la Oficina Jurídica. */
+ export const AVISO_APROBADO = false
+ 
++/**
++ * Política de pagos (breve). BORRADOR escrito con las reglas que dio la Rama:
++ * falta que la Rama (y Jurídica, si aplica) lo apruebe. Al aprobarlo, cambiar a true.
++ */
++export const POLITICA_PAGOS_APROBADA = false
++
++export const politicaPagos = {
++  titulo: 'Política de pagos',
++  pendiente: 'Borrador: falta que la Rama apruebe este texto.',
++  puntos: [
++    'El valor depende de tu tarifa y de la fecha: preventa hasta el 30 de abril de 2027 y tarifa regular desde el 1 de mayo de 2027.',
++    'La tarifa de miembro es solo para miembros IEEE con un número de membresía válido.',
++    'Puedes pagar completo o por cuotas mensuales. El valor queda fijo con tu primer pago.',
++    'Todas las cuotas deben quedar pagadas antes del 1 de agosto de 2027. Después de esa fecha no se reciben pagos.',
++    'Quedas preinscrito mientras te falte por pagar, e inscrito cuando completes el pago.',
++    'Los pagos se hacen en línea con Wompi.',
++    'El monto pagado no es reembolsable, tampoco si no asistes, si no completas las cuotas o si tu trabajo es rechazado.',
++  ],
++}
++
+ export const textos = {
+   kicker: 'Preinscripción',
+   titulo: 'Preinscríbete',
+@@ -27,7 +47,7 @@ export const textos = {
+   numeroIEEE: 'Número de membresía IEEE',
+   numeroIEEEAyuda: 'Son 8 o 9 dígitos. Lo encuentras en tu cuenta de ieee.org.',
+   miembroNota:
+-    'La tarifa de miembro es solo para miembros IEEE. La Rama verifica tu número con la IEEE: quedas inscrito cuando esté verificado. Si no se puede verificar, se cobra la tarifa de no miembro y pagas la diferencia.',
++    'La tarifa de miembro es solo para miembros IEEE con un número de membresía válido. Cada número se puede usar en una sola inscripción.',
+   retomarAbrir: '¿Ya te preinscribiste? Paga tu siguiente cuota o mira tu estado',
+   participacionLeyenda: '¿Cómo vas a participar?',
+   participacion: {
+@@ -101,7 +121,8 @@ export const textos = {
+     correo: 'Escribe un correo válido, por ejemplo nombre@correo.com.',
+     indicativo: 'Escribe el indicativo con +, por ejemplo +57.',
+     telefono: 'Escribe solo el número, de 7 a 15 dígitos, sin el indicativo.',
+-    numeroIEEE: 'El número de membresía tiene 8 o 9 dígitos.',
++    numeroIEEE: 'Usa solo números: el número de membresía tiene 8 o 9 dígitos.',
++    membresiaNoExiste: 'Membresía no existente.',
+     participacion: 'Elige cómo vas a participar.',
+     tituloTrabajo: 'El título debe tener entre 5 y 300 caracteres.',
+     mayorDeEdad: 'El congreso es para mayores de 18 años.',
+@@ -173,8 +194,12 @@ export const textos = {
+     ahora: 'se paga ahora, al elegir el plan',
+     noReembolsoTitulo: 'Importante',
+     noReembolso: 'El dinero no será reembolsado después de su pago.',
+-    aceptaNoReembolso: 'Entiendo y acepto que el dinero no será reembolsado después de su pago.',
+-    errorNoReembolso: 'Para pagar, marca que entiendes que el dinero no será reembolsado.',
++    verPolitica: 'Ver la política de pagos',
++    confirmarTitulo: 'Antes de pagar',
++    confirmarAviso: 'El monto pagado no es reembolsable.',
++    confirmarMonto: (monto) => `Vas a pagar ${monto} con Wompi.`,
++    aceptar: 'Aceptar y pagar',
++    cancelar: 'Cancelar',
+     pagarCuota: (n, total) => `Pagar cuota ${n} de ${total} con Wompi`,
+     cerrado: 'Las inscripciones cerraron el 1 de agosto de 2027: ya no se reciben pagos.',
+     enProceso: 'Tienes un pago en proceso. Espera a que Wompi lo confirme antes de pagar otra cuota.',
+diff --git a/frontend/src/i18n/contenido.js b/frontend/src/i18n/contenido.js
+index 866eb30..9cff23c 100644
+--- a/frontend/src/i18n/contenido.js
++++ b/frontend/src/i18n/contenido.js
+@@ -39,6 +39,8 @@ export const {
+   ENDPOINT_PREINSCRIPCION,
+   AVISO_APROBADO,
+   WIDGET_WOMPI,
++  politicaPagos,
++  POLITICA_PAGOS_APROBADA,
+ } = esIngles ? preinscripcionEn : preinscripcionEs
+ 
+ // Los conferencistas se escriben una sola vez, en el idioma en que los envíe cada capítulo.
+diff --git a/frontend/src/styles/preinscripcion.css b/frontend/src/styles/preinscripcion.css
+index 3db7951..af64fdd 100644
+--- a/frontend/src/styles/preinscripcion.css
++++ b/frontend/src/styles/preinscripcion.css
+@@ -615,3 +615,41 @@
+   margin: 0 0 0.5rem;
+   color: var(--ink);
+ }
++
++/* ── Política de pagos y aviso antes de pagar ── */
++.prein__politica {
++  margin-top: 0.5rem;
++  color: var(--ink);
++  font-size: 0.9rem;
++}
++
++.prein__politica summary {
++  color: var(--gold-200);
++  cursor: pointer;
++}
++
++.prein__politica h4 {
++  margin: 1rem 0 0.5rem;
++  font-size: 0.95rem;
++}
++
++.prein__politica ul {
++  margin: 0.5rem 0 0;
++  padding-left: 1.2rem;
++}
++
++.prein__politica li + li {
++  margin-top: 0.3rem;
++}
++
++.prein__confirmar {
++  max-width: 34rem;
++}
++
++.prein__confirmar-aviso {
++  padding: 0.75rem 1rem;
++  border: 1px solid var(--gold-200);
++  border-radius: 4px;
++  color: var(--gold-200);
++  font-weight: 600;
++}
+-- 
+2.43.0
+
