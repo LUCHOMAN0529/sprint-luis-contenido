@@ -1,0 +1,2206 @@
+From c1b873b9fc5aa2da2a087132a643d4aab3805a37 Mon Sep 17 00:00:00 2001
+From: LUCHOMAN0529 <LUCHOMAN0529@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 16:40:38 +0000
+Subject: [PATCH] feat(pago): pago por cuotas, tarifa solo para miembros IEEE y
+ estados preinscrito/inscrito
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Pedidos de la Rama:
+- Tarifa de miembro solo para miembros IEEE: se quita la opción de la
+  Universidad Simón Bolívar y el número de membresía es obligatorio.
+  Verificación manual por ahora (rutas de administración con ADMIN_TOKEN),
+  lista para conectar la API de la IEEE. Si se rechaza, pasa a la tarifa de
+  no miembro y se paga la diferencia.
+- Pago por cuotas después de enviar la preinscripción: la persona elige
+  cuántas (una por mes), todas antes del 1 de agosto de 2027. Antes de
+  pagar debe aceptar que el dinero no será reembolsado después de su pago.
+- Estados: preinscrito mientras falte plata o verificar la membresía,
+  inscrito cuando todo está completo. Para la siguiente cuota se vuelve con
+  el código y el documento.
+- Correos de cada estado escritos (falta la cuenta para enviarlos).
+- Fecha clave nueva: cierre de inscripciones.
+- Pruebas: cuotas (frontend) y flujo de cuotas y membresía (backend).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RLtRi2USzUszZZb7LnPPLJ
+---
+ backend/.env.example                        |   4 +
+ backend/LEEME.md                            |  59 ++++
+ backend/pruebas/wompi.test.js               | 138 ++++++++-
+ backend/src/almacen.js                      |   9 +
+ backend/src/app.js                          | 293 +++++++++++++++----
+ backend/src/correos.js                      |  69 +++++
+ backend/src/membresia.js                    |  31 ++
+ backend/src/servidor.js                     |   5 +
+ frontend/pruebas/cuotas.test.js             |  39 +++
+ frontend/pruebas/preinscripcion.test.js     |  15 +-
+ frontend/src/components/PagoInscripcion.jsx | 286 +++++++++++++++++++
+ frontend/src/components/Preinscripcion.jsx  | 296 +++++++++-----------
+ frontend/src/data/congreso.js               |  10 +-
+ frontend/src/data/en/congreso.js            |   4 +-
+ frontend/src/data/en/fechas.js              |   1 +
+ frontend/src/data/en/preinscripcion.js      |  60 +++-
+ frontend/src/data/fechas.js                 |   5 +
+ frontend/src/data/preinscripcion.js         |  60 +++-
+ frontend/src/lib/cuotas.js                  |  54 ++++
+ frontend/src/lib/preinscripcion.js          |  18 +-
+ frontend/src/styles/preinscripcion.css      | 109 +++++++
+ 21 files changed, 1303 insertions(+), 262 deletions(-)
+ create mode 100644 backend/LEEME.md
+ create mode 100644 backend/src/correos.js
+ create mode 100644 backend/src/membresia.js
+ create mode 100644 frontend/pruebas/cuotas.test.js
+ create mode 100644 frontend/src/components/PagoInscripcion.jsx
+ create mode 100644 frontend/src/lib/cuotas.js
+
+diff --git a/backend/.env.example b/backend/.env.example
+index d486021..639e04a 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -12,3 +12,7 @@ WOMPI_SECRETO_EVENTOS=test_events_
+ 
+ PUERTO=3000
+ ORIGEN_FRONTEND=http://localhost:5173
++
++# Clave para las rutas de administración (verificar membresías IEEE a mano).
++# Pon una frase larga y secreta, distinta para cada computador. No la compartas por chat.
++ADMIN_TOKEN=
+diff --git a/backend/LEEME.md b/backend/LEEME.md
+new file mode 100644
+index 0000000..f97b28d
+--- /dev/null
++++ b/backend/LEEME.md
+@@ -0,0 +1,59 @@
++# Backend: preinscripción, pago por cuotas y membresía IEEE
++
++## Arrancar
++
++```
++cd backend
++npm install
++npm run dev
++```
++
++Copia `.env.example` como `.env` y llena las llaves de **prueba** de Wompi y `ADMIN_TOKEN`.
++El archivo `.env` nunca se sube a GitHub.
++
++## Estados
++
++- **Preinscrito**: falta plata por pagar, o falta verificar la membresía IEEE.
++- **Inscrito**: el pago está completo y, si eligió la tarifa de miembro, la membresía está verificada.
++
++## Pago por cuotas
++
++- La persona elige en cuántas cuotas paga, una por mes.
++- Todas tienen que quedar pagadas **antes del 1 de agosto de 2027** (`CIERRE_INSCRIPCIONES` en
++  `frontend/src/data/congreso.js`). Desde esa fecha el servidor ya no recibe pagos.
++- El plan, y con él el precio, queda fijo con el primer pago aprobado.
++- Antes de pagar, la persona tiene que aceptar que **el dinero no será reembolsado después de su pago**.
++- Para pagar la siguiente cuota, la persona vuelve a la ventana de preinscripción con su código y su documento.
++
++## Verificar la membresía IEEE (a mano, por ahora)
++
++La IEEE tiene una API de validación de membresía, pero hay que pedirla para este evento a IEEE Meetings & Events.
++Mientras no esté, un directivo de la Rama revisa cada número en el **Membership Validator** de vTools,
++entrando con su cuenta IEEE, y lo marca aquí.
++Cambia `TU_CLAVE` por el `ADMIN_TOKEN` del `.env`. Estos comandos son para PowerShell.
++
++Ver quién está por verificar:
++
++```
++Invoke-RestMethod http://localhost:3000/api/admin/membresias -Headers @{ Authorization = "Bearer TU_CLAVE" }
++```
++
++Marcar un número como verificado (o `rechazada` si no existe):
++
++```
++Invoke-RestMethod -Method Post http://localhost:3000/api/admin/preinscripciones/TC27-XXXXXX/membresia -Headers @{ Authorization = "Bearer TU_CLAVE" } -ContentType "application/json" -Body '{"estado":"verificada"}'
++```
++
++Si se rechaza, la inscripción pasa a la tarifa de no miembro y la persona paga la diferencia.
++
++## Correos
++
++Los mensajes de preinscrito, cuota recibida, inscrito y membresía rechazada ya están escritos en
++`src/correos.js`, pero **todavía no se envían**: falta decidir con qué cuenta.
++Por ahora el servidor solo anota en la consola qué correo habría mandado.
++
++## Pruebas
++
++```
++npm test
++```
+diff --git a/backend/pruebas/wompi.test.js b/backend/pruebas/wompi.test.js
+index c05ca64..80f155a 100644
+--- a/backend/pruebas/wompi.test.js
++++ b/backend/pruebas/wompi.test.js
+@@ -4,6 +4,7 @@ const assert = require('node:assert/strict')
+ const { configurarWompi, firmaIntegridad, eventoValido, sha256 } = require('../src/wompi.js')
+ const { crearApp } = require('../src/app.js')
+ const { crearAlmacen } = require('../src/almacen.js')
++const { crearCorreos } = require('../src/correos.js')
+ 
+ const LLAVES = {
+   WOMPI_LLAVE_PUBLICA: 'pub_test_abc',
+@@ -62,7 +63,8 @@ const formulario = {
+   autorizaDatos: true,
+ }
+ 
+-async function servidor({ ahora, transacciones = {} } = {}) {
++async function servidor({ ahora, transacciones = {}, adminToken } = {}) {
++  const correos = crearCorreos({ enviar: () => {} })
+   const fetchImpl = async (url) => {
+     const tx = transacciones[url.split('/').pop()]
+     return { ok: Boolean(tx), json: async () => ({ data: tx }) }
+@@ -72,16 +74,30 @@ async function servidor({ ahora, transacciones = {} } = {}) {
+     wompi: configurarWompi(LLAVES),
+     ahora,
+     fetchImpl,
++    adminToken,
++    correos,
+   })
+   const s = app.listen(0)
+   const base = `http://localhost:${s.address().port}/api`
+-  const pedir = (ruta, body) =>
++  const pedir = (ruta, body, headers = {}) =>
+     fetch(base + ruta, {
+       method: body ? 'POST' : 'GET',
+-      headers: { 'Content-Type': 'application/json' },
++      headers: { 'Content-Type': 'application/json', ...headers },
+       body: body && JSON.stringify(body),
+     }).then(async (r) => ({ status: r.status, json: await r.json() }))
+-  return { pedir, cerrar: () => s.close() }
++  /** Simula que Wompi aprueba (o rechaza) el último pago preparado. */
++  const wompiResponde = async (codigo, pago, status = 'APPROVED') => {
++    const id = `tx-${pago.json.reference}`
++    transacciones[id] = {
++      id,
++      reference: pago.json.reference,
++      amount_in_cents: pago.json.amountInCents,
++      currency: 'COP',
++      status,
++    }
++    return pedir(`/preinscripciones/${codigo}/verificar`, { transaccion: id })
++  }
++  return { pedir, wompiResponde, correos, cerrar: () => s.close() }
+ }
+ 
+ test('flujo completo: preinscripción, pago firmado y verificación', async () => {
+@@ -97,7 +113,10 @@ test('flujo completo: preinscripción, pago firmado y verificación', async () =
+     assert.match(p.json.codigo, /^TC27-[A-Z2-9]{6}$/)
+     assert.equal(p.json.valor, 95000) // externo en preventa
+ 
+-    const pago = await pedir(`/preinscripciones/${p.json.codigo}/pago`, {})
++    // Sin aceptar el aviso de no reembolso no se puede pagar
++    assert.equal((await pedir(`/preinscripciones/${p.json.codigo}/pago`, {})).status, 422)
++
++    const pago = await pedir(`/preinscripciones/${p.json.codigo}/pago`, { aceptaNoReembolso: true })
+     assert.equal(pago.json.amountInCents, 9500000)
+     assert.equal(pago.json.reference, `${p.json.codigo}-1`)
+     assert.equal(
+@@ -139,10 +158,10 @@ test('flujo completo: preinscripción, pago firmado y verificación', async () =
+       status: 'DECLINED',
+     }
+     const rechazada = await pedir(`/preinscripciones/${p.json.codigo}/verificar`, { transaccion: 'tx-1' })
+-    assert.equal(rechazada.json.estado, 'pendiente_pago')
++    assert.equal(rechazada.json.estado, 'preinscrito')
+ 
+     // Segundo intento: nueva referencia, y esta vez aprobada por el webhook
+-    const pago2 = await pedir(`/preinscripciones/${p.json.codigo}/pago`, {})
++    const pago2 = await pedir(`/preinscripciones/${p.json.codigo}/pago`, { aceptaNoReembolso: true })
+     assert.equal(pago2.json.reference, `${p.json.codigo}-2`)
+     const ev = evento({
+       id: 'tx-2',
+@@ -152,8 +171,8 @@ test('flujo completo: preinscripción, pago firmado y verificación', async () =
+       status: 'APPROVED',
+     })
+     assert.equal((await pedir('/wompi/eventos', ev)).status, 200)
+-    assert.equal((await pedir(`/preinscripciones/${p.json.codigo}`)).json.estado, 'pagada')
+-    assert.equal((await pedir(`/preinscripciones/${p.json.codigo}/pago`, {})).status, 409)
++    assert.equal((await pedir(`/preinscripciones/${p.json.codigo}`)).json.estado, 'inscrito')
++    assert.equal((await pedir(`/preinscripciones/${p.json.codigo}/pago`, { aceptaNoReembolso: true })).status, 409)
+ 
+     // Un evento sin la firma de Wompi se rechaza
+     assert.equal(
+@@ -168,10 +187,107 @@ test('flujo completo: preinscripción, pago firmado y verificación', async () =
+ test('desde el 1 de mayo de 2027 se cobra la tarifa regular', async () => {
+   const { pedir, cerrar } = await servidor({ ahora: () => Date.parse('2027-05-02T15:00:00Z') })
+   try {
+-    const p = await pedir('/preinscripciones', { ...formulario, plan: 'miembro', vinculo: 'unisimon' })
+-    const pago = await pedir(`/preinscripciones/${p.json.codigo}/pago`, {})
++    const p = await pedir('/preinscripciones', { ...formulario, plan: 'miembro', numeroIEEE: '12345678' })
++    const pago = await pedir(`/preinscripciones/${p.json.codigo}/pago`, { aceptaNoReembolso: true })
+     assert.equal(pago.json.amountInCents, 7500000)
+   } finally {
+     cerrar()
+   }
+ })
++
++test('la tarifa de miembro es solo para miembros IEEE y pide el número', async () => {
++  const { pedir, cerrar } = await servidor({ ahora: () => Date.parse('2027-01-10T15:00:00Z') })
++  try {
++    const sinNumero = await pedir('/preinscripciones', { ...formulario, plan: 'miembro' })
++    assert.equal(sinNumero.status, 422)
++    assert.equal(sinNumero.json.errores.numeroIEEE, 'requerido')
++    const p = await pedir('/preinscripciones', { ...formulario, plan: 'miembro', numeroIEEE: '12345678' })
++    assert.equal(p.json.membresia, 'por_verificar')
++    assert.equal(p.json.total, 55000)
++  } finally {
++    cerrar()
++  }
++})
++
++test('cuotas: preinscrito hasta pagar todo, inscrito al final, y nada después del cierre', async () => {
++  // 10 de enero: caben 7 cuotas antes del 1 de agosto (10 ene, 10 feb ... 10 jul)
++  let hoy = Date.parse('2027-01-10T15:00:00Z')
++  const { pedir, wompiResponde, correos, cerrar } = await servidor({ ahora: () => hoy })
++  try {
++    const p = await pedir('/preinscripciones', formulario)
++    const codigo = p.json.codigo
++    assert.equal(p.json.estado, 'preinscrito')
++    assert.equal(p.json.maxCuotas, 7)
++
++    assert.equal((await pedir(`/preinscripciones/${codigo}/pago`, { aceptaNoReembolso: true, cuotas: 8 })).status, 422)
++    const c1 = await pedir(`/preinscripciones/${codigo}/pago`, { aceptaNoReembolso: true, cuotas: 3 })
++    assert.equal(c1.json.cuota, 1)
++    assert.equal(c1.json.monto, 31666)
++    assert.equal((await wompiResponde(codigo, c1)).json.estado, 'preinscrito')
++
++    // Para volver a pagar se necesita el código y el documento correcto
++    assert.equal((await pedir(`/preinscripciones/${codigo}/consultar`, { documento: '999' })).status, 404)
++    const estado = await pedir(`/preinscripciones/${codigo}/consultar`, { documento: '1045678901' })
++    assert.equal(estado.json.pagado, 31666)
++    assert.equal(estado.json.saldo, 95000 - 31666)
++    assert.deepEqual(estado.json.siguiente, { numero: 2, monto: 31666 })
++    assert.equal(JSON.stringify(estado.json).includes('1045678901'), false) // no devuelve el documento
++
++    hoy = Date.parse('2027-05-15T15:00:00Z') // ya es tarifa regular, pero su plan quedó en preventa
++    const c2 = await pedir(`/preinscripciones/${codigo}/pago`, { aceptaNoReembolso: true, cuotas: 1 })
++    assert.equal(c2.json.cuota, 2)
++    await wompiResponde(codigo, c2)
++    const c3 = await pedir(`/preinscripciones/${codigo}/pago`, { aceptaNoReembolso: true })
++    assert.equal(c3.json.monto, 31668) // la última cuota se lleva lo que sobra
++    assert.equal((await wompiResponde(codigo, c3)).json.estado, 'inscrito')
++    assert.deepEqual(
++      correos.enviados.filter((m) => m.codigo === codigo).map((m) => m.tipo),
++      ['preinscrito', 'cuota', 'cuota', 'inscrito'],
++    )
++
++    // Después del cierre no se reciben pagos
++    const otra = await pedir('/preinscripciones', formulario)
++    hoy = Date.parse('2027-08-01T06:00:00Z')
++    assert.equal((await pedir(`/preinscripciones/${otra.json.codigo}/pago`, { aceptaNoReembolso: true })).status, 410)
++  } finally {
++    cerrar()
++  }
++})
++
++test('membresía IEEE: inscrito solo si se verifica; si se rechaza, paga la diferencia', async () => {
++  const { pedir, wompiResponde, correos, cerrar } = await servidor({
++    ahora: () => Date.parse('2027-01-10T15:00:00Z'),
++    adminToken: 'clave-de-prueba',
++  })
++  const admin = { Authorization: 'Bearer clave-de-prueba' }
++  try {
++    const a = await pedir('/preinscripciones', { ...formulario, plan: 'miembro', numeroIEEE: '12345678' })
++    const pa = await pedir(`/preinscripciones/${a.json.codigo}/pago`, { aceptaNoReembolso: true })
++    assert.equal((await wompiResponde(a.json.codigo, pa)).json.estado, 'preinscrito') // pagó, falta verificar
++    assert.equal(correos.enviados.at(-1).tipo, 'pagadoPorVerificar')
++
++    assert.equal((await pedir('/admin/membresias')).status, 401)
++    const lista = await pedir('/admin/membresias', undefined, admin)
++    assert.deepEqual(
++      lista.json.map((m) => m.codigo),
++      [a.json.codigo],
++    )
++    const ok = await pedir(`/admin/preinscripciones/${a.json.codigo}/membresia`, { estado: 'verificada' }, admin)
++    assert.equal(ok.json.estado, 'inscrito')
++    assert.equal(correos.enviados.at(-1).tipo, 'inscrito')
++
++    // Otro miembro: la membresía no existe, pasa a la tarifa de no miembro y debe la diferencia
++    const b = await pedir('/preinscripciones', { ...formulario, plan: 'miembro', numeroIEEE: '87654321' })
++    const pb = await pedir(`/preinscripciones/${b.json.codigo}/pago`, { aceptaNoReembolso: true })
++    await wompiResponde(b.json.codigo, pb)
++    const no = await pedir(`/admin/preinscripciones/${b.json.codigo}/membresia`, { estado: 'rechazada' }, admin)
++    assert.equal(no.json.estado, 'preinscrito')
++    assert.equal(no.json.total, 95000)
++    assert.equal(no.json.saldo, 40000)
++    const dif = await pedir(`/preinscripciones/${b.json.codigo}/pago`, { aceptaNoReembolso: true })
++    assert.equal(dif.json.monto, 40000)
++    assert.equal((await wompiResponde(b.json.codigo, dif)).json.estado, 'inscrito')
++  } finally {
++    cerrar()
++  }
++})
+diff --git a/backend/src/almacen.js b/backend/src/almacen.js
+index dc726c5..e48cdd9 100644
+--- a/backend/src/almacen.js
++++ b/backend/src/almacen.js
+@@ -7,6 +7,14 @@ const path = require('node:path')
+ function crearAlmacen(archivo) {
+   let registros = {}
+   if (archivo && fs.existsSync(archivo)) registros = JSON.parse(fs.readFileSync(archivo, 'utf8'))
++  // Registros de la versión anterior (sin cuotas): se completan con los campos nuevos.
++  for (const r of Object.values(registros)) {
++    r.pagos ??= []
++    r.planPago ??= null
++    r.membresia ??= null
++    if (r.estado === 'pagada') r.estado = 'inscrito'
++    else if (r.estado !== 'inscrito') r.estado = 'preinscrito'
++  }
+ 
+   const guardarEnDisco = () => {
+     if (!archivo) return
+@@ -16,6 +24,7 @@ function crearAlmacen(archivo) {
+ 
+   return {
+     existe: (codigo) => Boolean(registros[codigo]),
++    todos: () => Object.values(registros),
+     obtener: (codigo) => registros[codigo] ?? null,
+     guardar(registro) {
+       registros[registro.codigo] = registro
+diff --git a/backend/src/app.js b/backend/src/app.js
+index 6a8c958..54120dc 100644
+--- a/backend/src/app.js
++++ b/backend/src/app.js
+@@ -1,23 +1,30 @@
+-// API de preinscripción y pago (HU-18 a HU-21 + pago con Wompi).
++// API de preinscripción y pago (HU-18 a HU-21 + pago con Wompi, por cuotas).
+ //
+ // Flujo:
+-//   1. POST /api/preinscripciones              guarda los datos y devuelve el código TC27-XXXXXX
+-//   2. POST /api/preinscripciones/:codigo/pago devuelve lo que necesita el widget de Wompi
+-//                                              (monto, referencia y firma de integridad)
+-//   3. POST /api/preinscripciones/:codigo/verificar  consulta en Wompi la transacción
+-//      que devolvió el widget y actualiza el estado
+-//   4. POST /api/wompi/eventos                 webhook de Wompi (la confirmación oficial)
++//   1. POST /api/preinscripciones                guarda los datos y devuelve el código TC27-XXXXXX
++//   2. POST /api/preinscripciones/:codigo/consultar  con el documento: estado, plan de cuotas y saldo
++//                                                (sirve para volver a pagar la siguiente cuota)
++//   3. POST /api/preinscripciones/:codigo/pago   prepara el pago de la siguiente cuota en Wompi
++//                                                (monto, referencia y firma de integridad)
++//   4. POST /api/preinscripciones/:codigo/verificar  consulta en Wompi la transacción del widget
++//   5. POST /api/wompi/eventos                   webhook de Wompi (la confirmación oficial)
++//   6. /api/admin/...                            verificación manual de la membresía IEEE
+ //
+-// El precio y las reglas del formulario NO se repiten aquí: se leen de los mismos
+-// archivos que usa la página (frontend/src/data/congreso.js y frontend/src/lib/preinscripcion.js).
++// Estados: 'preinscrito' mientras falte plata (o falte verificar la membresía IEEE)
++// e 'inscrito' cuando todo está pagado.
++//
++// El precio, las reglas del formulario y las cuentas de las cuotas NO se repiten aquí:
++// se leen de los mismos archivos que usa la página (frontend/src/data y frontend/src/lib).
++const crypto = require('node:crypto')
+ const express = require('express')
+ const helmet = require('helmet')
+ const cors = require('cors')
+ const { firmaIntegridad, eventoValido, consultarTransaccion } = require('./wompi.js')
++const { crearVerificadorIEEE, ESTADOS_MEMBRESIA } = require('./membresia.js')
++const { crearCorreos } = require('./correos.js')
+ 
+ const CAMPOS = [
+   'plan',
+-  'vinculo',
+   'numeroIEEE',
+   'participacion',
+   'tituloTrabajo',
+@@ -32,50 +39,150 @@ const CAMPOS = [
+ ]
+ const CASILLAS = ['mayorDeEdad', 'autorizaDatos', 'noticias']
+ 
+-/** Qué estado queda según la respuesta de Wompi. */
+-function estadoPorTransaccion(status, actual) {
+-  if (actual === 'pagada') return 'pagada' // un pago aprobado no se deshace con un intento posterior
+-  if (status === 'APPROVED') return 'pagada'
+-  if (status === 'PENDING') return 'pago_en_proceso'
+-  return 'pendiente_pago' // DECLINED, ERROR o VOIDED: puede intentar de nuevo
++const normalizarDocumento = (v) =>
++  String(v ?? '')
++    .replace(/[^A-Za-z0-9]/g, '')
++    .toUpperCase()
++
++const iguales = (a, b) => {
++  const x = Buffer.from(String(a))
++  const y = Buffer.from(String(b))
++  return x.length === y.length && crypto.timingSafeEqual(x, y)
+ }
+ 
+-async function crearApp({ almacen, wompi, ahora = () => Date.now(), fetchImpl = fetch, origen } = {}) {
++async function crearApp({
++  almacen,
++  wompi,
++  ahora = () => Date.now(),
++  fetchImpl = fetch,
++  origen,
++  adminToken,
++  correos = crearCorreos(),
++  verificador = crearVerificadorIEEE(),
++  cierre,
++} = {}) {
+   const reglas = await import('../../frontend/src/lib/preinscripcion.js')
+-  const { tarifas, INICIO_REGULAR } = await import('../../frontend/src/data/congreso.js')
++  const cuotasLib = await import('../../frontend/src/lib/cuotas.js')
++  const congreso = await import('../../frontend/src/data/congreso.js')
++  const { tarifas, INICIO_REGULAR } = congreso
++  const CIERRE = cierre ?? congreso.CIERRE_INSCRIPCIONES
+ 
+   const app = express()
+   app.use(helmet())
+   if (origen) app.use(cors({ origin: origen }))
+   app.use(express.json({ limit: '20kb' }))
+ 
++  const tarifaDe = (plan) => tarifas.find((t) => t.id === plan)
+   const precioDe = (plan) => {
+-    const tarifa = tarifas.find((t) => t.id === plan)
++    const tarifa = tarifaDe(plan)
+     return tarifa ? reglas.precioVigente(tarifa, ahora(), INICIO_REGULAR) : null
+   }
+ 
++  // ── Cuentas de una preinscripción ───────────────────────────
++  /** Si la membresía IEEE fue rechazada, se cobra como no miembro. */
++  const planEfectivo = (r) =>
++    r.datos.plan === 'miembro' && r.membresia?.estado === 'rechazada' ? 'externo' : r.datos.plan
++  const pagadosDe = (r) => r.pagos.map((p) => p.monto)
++  const pagadoDe = (r) => pagadosDe(r).reduce((a, b) => a + b, 0)
++  const totalDe = (r) => (r.planPago ? r.planPago.total : precioDe(planEfectivo(r)).valor)
++  const periodoDe = (r) => (r.planPago ? r.planPago.periodo : precioDe(planEfectivo(r)).periodo)
++  const saldoDe = (r) => Math.max(0, totalDe(r) - pagadoDe(r))
++  const membresiaPendiente = (r) => r.datos.plan === 'miembro' && r.membresia?.estado === 'por_verificar'
++  const estadoDe = (r) =>
++    saldoDe(r) === 0 && r.pagos.length > 0 && !membresiaPendiente(r) ? 'inscrito' : 'preinscrito'
++  const pagoEnProceso = (r) => r.intentos.some((i) => i.status === 'PENDING')
++
++  /** Lo que ve la persona de su preinscripción (sin documento ni teléfono). */
++  const resumen = (r) => {
++    const t = ahora()
++    const total = totalDe(r)
++    const pagado = pagadoDe(r)
++    const saldo = saldoDe(r)
++    const siguiente =
++      saldo > 0 && r.planPago
++        ? { numero: r.pagos.length + 1, monto: cuotasLib.montoSiguienteCuota(r.planPago, pagadosDe(r)) }
++        : null
++    return {
++      codigo: r.codigo,
++      estado: r.estado,
++      nombre: r.datos.nombre,
++      correo: r.datos.correo,
++      plan: r.datos.plan,
++      planEfectivo: planEfectivo(r),
++      participacion: r.datos.participacion,
++      tituloTrabajo: r.datos.tituloTrabajo,
++      membresia: r.membresia?.estado ?? null,
++      total,
++      valor: total, // compatibilidad con la versión anterior de la página
++      periodo: periodoDe(r),
++      pagado,
++      saldo,
++      planPago: r.planPago
++        ? {
++            cuotas: r.planPago.cuotas,
++            montos: r.planPago.montos,
++            fechas: r.planPago.fechas,
++            cuotasPagadas: r.pagos.length,
++          }
++        : null,
++      siguiente,
++      maxCuotas: r.planPago ? r.planPago.cuotas : cuotasLib.maxCuotas(t, CIERRE),
++      cierre: CIERRE,
++      abierto: t < CIERRE,
++      pagoEnProceso: pagoEnProceso(r),
++      pagoDisponible: Boolean(wompi),
++      sandbox: Boolean(wompi?.sandbox),
++    }
++  }
++
++  /** Recalcula el estado y manda el correo que toque. */
++  const actualizarEstado = async (r, motivo, extra = {}) => {
++    const antes = r.estado
++    r.estado = estadoDe(r)
++    almacen.guardar(r)
++    const s = {
++      cuotas: r.planPago?.cuotas ?? 1,
++      cuotasPagadas: r.pagos.length,
++      pagado: pagadoDe(r),
++      total: totalDe(r),
++      saldo: saldoDe(r),
++      ...extra,
++    }
++    if (r.estado === 'inscrito' && antes !== 'inscrito') await correos.avisar('inscrito', r, s)
++    else if (motivo === 'pago' && s.saldo === 0) await correos.avisar('pagadoPorVerificar', r, s)
++    else if (motivo === 'pago') await correos.avisar('cuota', r, s)
++    else if (motivo === 'membresiaRechazada') await correos.avisar('membresiaRechazada', r, s)
++  }
++
+   /** Aplica una transacción de Wompi a su preinscripción, si referencia y monto coinciden. */
+-  const aplicarTransaccion = (tx) => {
++  const aplicarTransaccion = async (tx) => {
+     const registro = tx && almacen.porReferencia(tx.reference)
+     if (!registro) return null
+     const intento = registro.intentos.find((i) => i.referencia === tx.reference)
+     if (tx.amount_in_cents !== intento.montoEnCentavos || tx.currency !== 'COP') return null
+-    registro.estado = estadoPorTransaccion(tx.status, registro.estado)
+-    registro.pago = {
+-      transaccion: tx.id,
+-      status: tx.status,
+-      referencia: tx.reference,
+-      actualizado: new Date(ahora()).toISOString(),
+-    }
+-    almacen.guardar(registro)
++    intento.status = tx.status
++    intento.transaccion = tx.id
++    const yaContado = registro.pagos.some((p) => p.referencia === tx.reference)
++    if (tx.status === 'APPROVED' && !yaContado) {
++      // El plan de cuotas queda fijo con el primer pago aprobado (y con él, el precio).
++      if (!registro.planPago && intento.plan) registro.planPago = intento.plan
++      registro.pagos.push({
++        referencia: tx.reference,
++        monto: tx.amount_in_cents / 100,
++        transaccion: tx.id,
++        fecha: new Date(ahora()).toISOString(),
++      })
++      await actualizarEstado(registro, 'pago', { ultimoPago: tx.amount_in_cents / 100 })
++    } else almacen.guardar(registro)
+     return registro
+   }
+ 
++  // ── Rutas públicas ──────────────────────────────────────────
+   app.get('/api/salud', (_req, res) => {
+-    res.json({ ok: true, pagos: wompi ? wompi.modo : 'sin_configurar' })
++    res.json({ ok: true, pagos: wompi ? wompi.modo : 'sin_configurar', membresia: verificador.modo })
+   })
+ 
+-  app.post('/api/preinscripciones', (req, res) => {
++  app.post('/api/preinscripciones', async (req, res) => {
+     const b = req.body ?? {}
+     const f = reglas.formularioVacio()
+     for (const c of CAMPOS) if (typeof b[c] === 'string') f[c] = b[c]
+@@ -83,25 +190,30 @@ async function crearApp({ almacen, wompi, ahora = () => Date.now(), fetchImpl =
+ 
+     const errores = reglas.validarFormulario(f)
+     if (!reglas.TIPOS_DOCUMENTO.includes(f.tipoDocumento)) errores.tipoDocumento = 'requerido'
+-    const precio = precioDe(f.plan)
+-    if (!precio) errores.plan = 'requerido'
++    if (!precioDe(f.plan)) errores.plan = 'requerido'
+     if (Object.keys(errores).length > 0) return res.status(422).json({ errores })
+ 
+     let codigo
+     do codigo = reglas.codigoPreinscripcion()
+     while (almacen.existe(codigo))
+ 
+-    almacen.guardar({
++    const datos = reglas.datosParaEnviar(f, new Date(ahora()))
++    const r = {
+       codigo,
+-      estado: 'pendiente_pago',
++      estado: 'preinscrito',
+       idioma: b.idioma === 'en' ? 'en' : 'es',
+-      datos: reglas.datosParaEnviar(f, new Date(ahora())),
++      datos,
++      membresia:
++        datos.plan === 'miembro'
++          ? { estado: await verificador.verificar(datos.numeroIEEE), actualizado: new Date(ahora()).toISOString() }
++          : null,
++      planPago: null,
+       intentos: [],
+-      pago: null,
+-    })
+-    res
+-      .status(201)
+-      .json({ codigo, plan: f.plan, ...precio, pagoDisponible: Boolean(wompi), sandbox: Boolean(wompi?.sandbox) })
++      pagos: [],
++    }
++    almacen.guardar(r)
++    await correos.avisar('preinscrito', r)
++    res.status(201).json(resumen(r))
+   })
+ 
+   app.get('/api/preinscripciones/:codigo', (req, res) => {
+@@ -110,18 +222,54 @@ async function crearApp({ almacen, wompi, ahora = () => Date.now(), fetchImpl =
+     res.json({ codigo: r.codigo, estado: r.estado }) // sin datos personales
+   })
+ 
++  /** Para volver a pagar: código + número de documento. Si no coinciden, responde igual que si no existiera. */
++  app.post('/api/preinscripciones/:codigo/consultar', (req, res) => {
++    const r = almacen.obtener(String(req.params.codigo).trim().toUpperCase())
++    const doc = normalizarDocumento(req.body?.documento)
++    if (!r || !doc || !iguales(normalizarDocumento(r.datos.documento), doc))
++      return res.status(404).json({ error: 'no_existe' })
++    res.json(resumen(r))
++  })
++
+   app.post('/api/preinscripciones/:codigo/pago', (req, res) => {
+     const r = almacen.obtener(req.params.codigo)
+     if (!r) return res.status(404).json({ error: 'no_existe' })
+-    if (r.estado === 'pagada') return res.status(409).json({ error: 'ya_pagada', estado: r.estado })
++    if (r.estado === 'inscrito' || (saldoDe(r) === 0 && r.pagos.length > 0))
++      return res.status(409).json({ error: 'ya_pagada', estado: r.estado })
++    if (req.body?.aceptaNoReembolso !== true) return res.status(422).json({ error: 'no_reembolso' })
++    if (ahora() >= CIERRE) return res.status(410).json({ error: 'inscripciones_cerradas' })
+     if (!wompi) return res.status(503).json({ error: 'pagos_no_configurados' })
++    if (pagoEnProceso(r)) return res.status(409).json({ error: 'pago_en_proceso' })
+ 
+-    // El precio se calcula al pagar: si pasó el 30 de abril, ya es tarifa regular.
+-    const precio = precioDe(r.datos.plan)
+-    const montoEnCentavos = reglas.enCentavos(precio.valor)
++    let monto
++    let cuota
++    let plan = null
++    if (!r.planPago) {
++      // Todavía no hay pagos: la persona elige en cuántas cuotas paga.
++      const cuotas = req.body?.cuotas === undefined ? 1 : req.body.cuotas
++      const max = cuotasLib.maxCuotas(ahora(), CIERRE)
++      if (!Number.isInteger(cuotas) || cuotas < 1 || cuotas > max) return res.status(422).json({ error: 'cuotas', max })
++      // El precio se calcula al pagar: si pasó el 30 de abril, ya es tarifa regular.
++      const precio = precioDe(planEfectivo(r))
++      const lista = cuotasLib.planCuotas(precio.valor, cuotas, ahora())
++      plan = {
++        cuotas,
++        total: precio.valor,
++        periodo: precio.periodo,
++        montos: lista.map((c) => c.monto),
++        fechas: lista.map((c) => new Date(c.fecha).toISOString()),
++      }
++      monto = plan.montos[0]
++      cuota = 1
++    } else {
++      monto = cuotasLib.montoSiguienteCuota(r.planPago, pagadosDe(r))
++      cuota = r.pagos.length + 1
++    }
++
++    const montoEnCentavos = reglas.enCentavos(monto)
+     // Wompi no deja repetir una referencia: cada intento de pago lleva la suya.
+     const referencia = `${r.codigo}-${r.intentos.length + 1}`
+-    r.intentos.push({ referencia, montoEnCentavos, creado: new Date(ahora()).toISOString() })
++    r.intentos.push({ referencia, montoEnCentavos, cuota, plan, creado: new Date(ahora()).toISOString() })
+     almacen.guardar(r)
+ 
+     res.json({
+@@ -134,7 +282,9 @@ async function crearApp({ almacen, wompi, ahora = () => Date.now(), fetchImpl =
+       },
+       customerData: reglas.datosClienteWompi(r.datos),
+       sandbox: wompi.sandbox,
+-      ...precio,
++      cuota,
++      cuotas: (plan ?? r.planPago).cuotas,
++      monto,
+     })
+   })
+ 
+@@ -146,21 +296,64 @@ async function crearApp({ almacen, wompi, ahora = () => Date.now(), fetchImpl =
+ 
+     const tx = await consultarTransaccion(wompi.api, id, fetchImpl).catch(() => null)
+     if (!tx || !tx.reference?.startsWith(`${r.codigo}-`)) return res.status(422).json({ error: 'transaccion_invalida' })
+-    const actualizado = aplicarTransaccion(tx)
++    const actualizado = await aplicarTransaccion(tx)
+     if (!actualizado) return res.status(422).json({ error: 'transaccion_invalida' })
+     res.json({ codigo: r.codigo, estado: actualizado.estado, status: tx.status })
+   })
+ 
+   // Webhook: configurar en el dashboard de Wompi (Desarrolladores > URL de eventos).
+   // Wompi no llega a localhost: en pruebas locales se usa /verificar o un túnel (ngrok, cloudflared).
+-  app.post('/api/wompi/eventos', (req, res) => {
++  app.post('/api/wompi/eventos', async (req, res) => {
+     if (!wompi?.secretoEventos || !eventoValido(req.body, wompi.secretoEventos))
+       return res.status(401).json({ error: 'firma_invalida' })
+-    if (req.body.event === 'transaction.updated') aplicarTransaccion(req.body.data?.transaction)
++    if (req.body.event === 'transaction.updated') await aplicarTransaccion(req.body.data?.transaction)
+     res.json({ ok: true }) // Wompi reintenta si no recibe 200
+   })
+ 
++  // ── Administración (Rama): verificación manual de la membresía IEEE ──
++  // Se usa con el encabezado  Authorization: Bearer <ADMIN_TOKEN del .env>.
++  const soloAdmin = (req, res, next) => {
++    if (!adminToken) return res.status(503).json({ error: 'admin_no_configurado' })
++    const h = req.get('authorization') ?? ''
++    if (!iguales(h, `Bearer ${adminToken}`)) return res.status(401).json({ error: 'no_autorizado' })
++    next()
++  }
++
++  app.get('/api/admin/membresias', soloAdmin, (req, res) => {
++    const todas = req.query.todas === '1'
++    res.json(
++      almacen
++        .todos()
++        .filter((r) => r.datos.plan === 'miembro' && (todas || r.membresia?.estado === 'por_verificar'))
++        .map((r) => ({
++          codigo: r.codigo,
++          nombre: r.datos.nombre,
++          correo: r.datos.correo,
++          numeroIEEE: r.datos.numeroIEEE,
++          membresia: r.membresia?.estado,
++          pagado: pagadoDe(r),
++          estado: r.estado,
++        })),
++    )
++  })
++
++  app.post('/api/admin/preinscripciones/:codigo/membresia', soloAdmin, async (req, res) => {
++    const r = almacen.obtener(req.params.codigo)
++    if (!r || r.datos.plan !== 'miembro') return res.status(404).json({ error: 'no_existe' })
++    const estado = req.body?.estado
++    if (!ESTADOS_MEMBRESIA.includes(estado) || estado === 'por_verificar')
++      return res.status(422).json({ error: 'estado', permitidos: ['verificada', 'rechazada'] })
++    r.membresia = { estado, actualizado: new Date(ahora()).toISOString() }
++    if (estado === 'rechazada' && r.planPago) {
++      // Pasa a la tarifa de no miembro del mismo periodo en que empezó a pagar.
++      const externo = tarifaDe('externo')
++      r.planPago = { ...r.planPago, total: externo[r.planPago.periodo] }
++    }
++    await actualizarEstado(r, estado === 'rechazada' ? 'membresiaRechazada' : 'membresia')
++    res.json(resumen(r))
++  })
++
+   return app
+ }
+ 
+-module.exports = { crearApp, estadoPorTransaccion }
++module.exports = { crearApp }
+diff --git a/backend/src/correos.js b/backend/src/correos.js
+new file mode 100644
+index 0000000..f718f19
+--- /dev/null
++++ b/backend/src/correos.js
+@@ -0,0 +1,69 @@
++// Correos a la persona inscrita. Todavía NO se envían: falta decidir con qué cuenta
++// (un servicio como Brevo o Resend, o un correo de la Rama o de la Universidad).
++// Los mensajes ya están escritos; cuando haya cuenta, solo hay que cambiar `enviar`.
++
++const COP = (n) => `$${new Intl.NumberFormat('es-CO').format(n)} COP`
++
++const plantillas = {
++  es: {
++    preinscrito: (r) => ({
++      asunto: `Preinscripción recibida · ${r.codigo}`,
++      texto: `Hola, ${r.datos.nombre}. Recibimos tu preinscripción al I Congreso Internacional de Tecnologías Convergentes. Tu código es ${r.codigo}. Quedarás inscrito cuando completes el pago, antes del 1 de agosto de 2027.`,
++    }),
++    cuota: (r, s) => ({
++      asunto: `Recibimos tu pago · sigues preinscrito · ${r.codigo}`,
++      texto: `Hola, ${r.datos.nombre}. Recibimos tu cuota ${s.cuotasPagadas} de ${s.cuotas} (${COP(s.ultimoPago)}). Llevas ${COP(s.pagado)} de ${COP(s.total)}. Sigues preinscrito: te faltan ${COP(s.saldo)}, que debes pagar antes del 1 de agosto de 2027. El dinero no será reembolsado después de su pago.`,
++    }),
++    inscrito: (r) => ({
++      asunto: `¡Ya estás inscrito! · ${r.codigo}`,
++      texto: `Hola, ${r.datos.nombre}. Completaste el pago y ya estás inscrito en el I Congreso Internacional de Tecnologías Convergentes. Tu código es ${r.codigo}.`,
++    }),
++    pagadoPorVerificar: (r) => ({
++      asunto: `Recibimos tu pago completo · ${r.codigo}`,
++      texto: `Hola, ${r.datos.nombre}. Recibimos el pago completo de tu inscripción. Quedarás inscrito cuando la Rama verifique tu número de membresía IEEE; te avisaremos por este medio.`,
++    }),
++    membresiaRechazada: (r, s) => ({
++      asunto: `No pudimos verificar tu membresía IEEE · ${r.codigo}`,
++      texto: `Hola, ${r.datos.nombre}. No pudimos verificar tu número de membresía IEEE, así que tu inscripción pasa a la tarifa de no miembros (${COP(s.total)}). Te faltan ${COP(s.saldo)} para quedar inscrito.`,
++    }),
++  },
++  en: {
++    preinscrito: (r) => ({
++      asunto: `Pre-registration received · ${r.codigo}`,
++      texto: `Hello, ${r.datos.nombre}. We received your pre-registration for the 1st International Congress on Convergent Technologies. Your code is ${r.codigo}. You will be registered once you complete the payment, before August 1, 2027.`,
++    }),
++    cuota: (r, s) => ({
++      asunto: `Payment received · you are still pre-registered · ${r.codigo}`,
++      texto: `Hello, ${r.datos.nombre}. We received installment ${s.cuotasPagadas} of ${s.cuotas} (${COP(s.ultimoPago)}). You have paid ${COP(s.pagado)} of ${COP(s.total)}. You are still pre-registered: ${COP(s.saldo)} is left, to be paid before August 1, 2027. Payments will not be refunded.`,
++    }),
++    inscrito: (r) => ({
++      asunto: `You are registered! · ${r.codigo}`,
++      texto: `Hello, ${r.datos.nombre}. You completed the payment and you are now registered for the 1st International Congress on Convergent Technologies. Your code is ${r.codigo}.`,
++    }),
++    pagadoPorVerificar: (r) => ({
++      asunto: `Full payment received · ${r.codigo}`,
++      texto: `Hello, ${r.datos.nombre}. We received the full payment for your registration. You will be registered once the Branch verifies your IEEE membership number; we will let you know.`,
++    }),
++    membresiaRechazada: (r, s) => ({
++      asunto: `We could not verify your IEEE membership · ${r.codigo}`,
++      texto: `Hello, ${r.datos.nombre}. We could not verify your IEEE membership number, so your registration moves to the non-member rate (${COP(s.total)}). ${COP(s.saldo)} is left to complete your registration.`,
++    }),
++  },
++}
++
++/** Arma y "envía" un correo. Hoy solo deja constancia en la consola (sin datos personales). */
++function crearCorreos({ enviar } = {}) {
++  const enviados = []
++  const enviarReal = enviar ?? (async (m) => console.log(`[correo pendiente de cuenta] ${m.tipo} → ${m.codigo}`))
++  return {
++    enviados, // para las pruebas
++    async avisar(tipo, registro, datosExtra = {}) {
++      const p = plantillas[registro.idioma === 'en' ? 'en' : 'es'][tipo]
++      const m = { tipo, codigo: registro.codigo, para: registro.datos.correo, ...p(registro, datosExtra) }
++      enviados.push(m)
++      await Promise.resolve(enviarReal(m)).catch((e) => console.error('No se pudo enviar el correo:', e.message))
++    },
++  }
++}
++
++module.exports = { crearCorreos, plantillas }
+diff --git a/backend/src/membresia.js b/backend/src/membresia.js
+new file mode 100644
+index 0000000..9e21d99
+--- /dev/null
++++ b/backend/src/membresia.js
+@@ -0,0 +1,31 @@
++// Verificación de la membresía IEEE (tarifa de miembro).
++//
++// La IEEE tiene una API de validación de membresía, pero es restringida: la aprueba
++// IEEE Meetings & Events para sistemas de inscripción y se pide por cada evento.
++// Cuando la Rama la consiga, aquí va la consulta real (con las credenciales en .env).
++// No se inventa el formato de esa API: se escribe con la documentación que entregue la IEEE.
++//
++// Mientras tanto la verificación es MANUAL: un directivo de la Rama revisa cada número
++// en el Membership Validator de vTools (con su cuenta IEEE) y lo marca como verificado
++// o rechazado con la ruta de administración (ver README del backend).
++
++const ESTADOS_MEMBRESIA = ['por_verificar', 'verificada', 'rechazada']
++
++/** Devuelve el verificador según el .env. Hoy solo existe el modo manual. */
++function crearVerificadorIEEE(env = {}) {
++  if (env.IEEE_API_URL) {
++    // Falta la documentación oficial de la API: no se activa a ciegas.
++    console.warn(
++      '⚠ IEEE_API_URL está en .env, pero la conexión con la API de la IEEE aún no está hecha: se usa la verificación manual.',
++    )
++  }
++  return {
++    modo: 'manual',
++    /** Estado inicial de la membresía de una preinscripción nueva. */
++    async verificar(/* numeroIEEE */) {
++      return 'por_verificar'
++    },
++  }
++}
++
++module.exports = { crearVerificadorIEEE, ESTADOS_MEMBRESIA }
+diff --git a/backend/src/servidor.js b/backend/src/servidor.js
+index eb0e899..7156f0f 100644
+--- a/backend/src/servidor.js
++++ b/backend/src/servidor.js
+@@ -4,6 +4,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true
+ const { crearApp } = require('./app.js')
+ const { crearAlmacen } = require('./almacen.js')
+ const { configurarWompi } = require('./wompi.js')
++const { crearVerificadorIEEE } = require('./membresia.js')
+ 
+ const puerto = Number(process.env.PUERTO) || 3000
+ 
+@@ -16,7 +17,11 @@ async function main() {
+     almacen: crearAlmacen(path.join(__dirname, '..', 'datos', 'preinscripciones.json')),
+     wompi,
+     origen: process.env.ORIGEN_FRONTEND || 'http://localhost:5173',
++    adminToken: process.env.ADMIN_TOKEN || undefined,
++    verificador: crearVerificadorIEEE(process.env),
+   })
++  if (!process.env.ADMIN_TOKEN)
++    console.warn('⚠ Falta ADMIN_TOKEN en backend/.env: no se pueden verificar membresías IEEE.')
+   app.listen(puerto, () => console.log(`API lista en http://localhost:${puerto}`))
+ }
+ 
+diff --git a/frontend/pruebas/cuotas.test.js b/frontend/pruebas/cuotas.test.js
+new file mode 100644
+index 0000000..ad84013
+--- /dev/null
++++ b/frontend/pruebas/cuotas.test.js
+@@ -0,0 +1,39 @@
++import { describe, expect, it } from 'vitest'
++import { maxCuotas, montoSiguienteCuota, planCuotas, sumarMeses } from '../src/lib/cuotas.js'
++import { CIERRE_INSCRIPCIONES } from '../src/data/congreso.js'
++
++const dia = (iso) => Date.parse(iso)
++
++describe('pago por cuotas', () => {
++  it('el cierre de inscripciones es antes del 1 de agosto de 2027, hora de Colombia', () => {
++    expect(CIERRE_INSCRIPCIONES).toBe(dia('2027-08-01T05:00:00Z'))
++  })
++
++  it('suma meses sin pasarse de mes', () => {
++    expect(new Date(sumarMeses(dia('2027-01-31T15:00:00Z'), 1)).toISOString()).toBe('2027-02-28T15:00:00.000Z')
++    expect(new Date(sumarMeses(dia('2027-03-10T15:00:00Z'), 4)).toISOString()).toBe('2027-07-10T15:00:00.000Z')
++  })
++
++  it('caben tantas cuotas como meses quedan antes del cierre (una por mes)', () => {
++    expect(maxCuotas(dia('2027-01-10T15:00:00Z'), CIERRE_INSCRIPCIONES)).toBe(7) // ene a jul
++    expect(maxCuotas(dia('2027-06-15T15:00:00Z'), CIERRE_INSCRIPCIONES)).toBe(2) // jun y jul
++    expect(maxCuotas(dia('2027-07-20T15:00:00Z'), CIERRE_INSCRIPCIONES)).toBe(1) // solo pago completo
++    expect(maxCuotas(dia('2027-08-01T06:00:00Z'), CIERRE_INSCRIPCIONES)).toBe(0) // ya cerró
++  })
++
++  it('divide el total en pesos enteros y la última cuota se lleva lo que sobra', () => {
++    const plan = planCuotas(95000, 3, dia('2027-01-10T15:00:00Z'))
++    expect(plan.map((c) => c.monto)).toEqual([31666, 31666, 31668])
++    expect(plan.reduce((a, c) => a + c.monto, 0)).toBe(95000)
++    expect(plan.every((c) => c.fecha < CIERRE_INSCRIPCIONES)).toBe(true)
++  })
++
++  it('la siguiente cuota respeta el plan y la última paga todo lo que falta', () => {
++    const plan = { cuotas: 3, total: 95000, montos: [31666, 31666, 31668] }
++    expect(montoSiguienteCuota(plan, [])).toBe(31666)
++    expect(montoSiguienteCuota(plan, [31666, 31666])).toBe(31668)
++    expect(montoSiguienteCuota(plan, [31666, 31666, 31668])).toBe(0)
++    // Si el total sube (membresía IEEE rechazada), la última cuota paga la diferencia
++    expect(montoSiguienteCuota({ ...plan, total: 130000 }, [31666, 31666])).toBe(66668)
++  })
++})
+diff --git a/frontend/pruebas/preinscripcion.test.js b/frontend/pruebas/preinscripcion.test.js
+index 57f34cd..216d8bd 100644
+--- a/frontend/pruebas/preinscripcion.test.js
++++ b/frontend/pruebas/preinscripcion.test.js
+@@ -60,13 +60,12 @@ describe('HU-20 validación', () => {
+     expect(validarCampo('indicativo', { indicativo: '57' })).toBe('indicativo')
+   })
+ 
+-  it('la tarifa de miembro pide el vínculo y, si es IEEE, el número', () => {
++  it('la tarifa de miembro es solo para miembros IEEE: siempre pide el número', () => {
+     const f = { ...valido(), plan: 'miembro' }
+-    expect(validarFormulario(f)).toEqual({ vinculo: 'vinculo' })
+-    expect(validarFormulario({ ...f, vinculo: 'ieee' })).toEqual({ numeroIEEE: 'requerido' })
+-    expect(validarFormulario({ ...f, vinculo: 'ieee', numeroIEEE: '12345' })).toEqual({ numeroIEEE: 'numeroIEEE' })
+-    expect(validarFormulario({ ...f, vinculo: 'ieee', numeroIEEE: '98765432' })).toEqual({})
+-    expect(validarFormulario({ ...f, vinculo: 'unisimon' })).toEqual({})
++    expect(validarFormulario(f)).toEqual({ numeroIEEE: 'requerido' })
++    expect(validarFormulario({ ...f, numeroIEEE: '12345' })).toEqual({ numeroIEEE: 'numeroIEEE' })
++    expect(validarFormulario({ ...f, numeroIEEE: '98765432' })).toEqual({})
++    expect(validarFormulario({ ...f, vinculo: 'unisimon' })).toEqual({ numeroIEEE: 'requerido' })
+   })
+ })
+ 
+@@ -99,10 +98,10 @@ describe('autores y coautores', () => {
+ 
+ describe('HU-19 cambiar de plan', () => {
+   it('conserva lo escrito y limpia los datos de miembro al pasar a externo', () => {
+-    const f = { ...valido(), plan: 'miembro', vinculo: 'ieee', numeroIEEE: '98765432' }
++    const f = { ...valido(), plan: 'miembro', numeroIEEE: '98765432' }
+     const g = cambiarPlan(f, 'externo')
+     expect(g.nombre).toBe(f.nombre)
+-    expect(g).toMatchObject({ plan: 'externo', vinculo: '', numeroIEEE: '' })
++    expect(g).toMatchObject({ plan: 'externo', numeroIEEE: '' })
+     expect(cambiarPlan(g, 'miembro').plan).toBe('miembro')
+   })
+ 
+diff --git a/frontend/src/components/PagoInscripcion.jsx b/frontend/src/components/PagoInscripcion.jsx
+new file mode 100644
+index 0000000..9413d30
+--- /dev/null
++++ b/frontend/src/components/PagoInscripcion.jsx
+@@ -0,0 +1,286 @@
++import { useRef, useState } from 'react'
++import { ENDPOINT_PREINSCRIPCION, textosPreinscripcion as T, WIDGET_WOMPI } from '../i18n/contenido.js'
++import { LOCALE } from '../i18n/idioma.js'
++import { formatoCOP } from '../lib/format.js'
++import { planCuotas } from '../lib/cuotas.js'
++import { ArrowIcon } from './Icons.jsx'
++
++/** Carga el widget de Wompi una sola vez, cuando la persona va a pagar. */
++let widgetCargando = null
++function cargarWidgetWompi() {
++  if (window.WidgetCheckout) return Promise.resolve()
++  widgetCargando ??= new Promise((resolve, reject) => {
++    const s = document.createElement('script')
++    s.src = WIDGET_WOMPI
++    s.async = true
++    s.onload = resolve
++    s.onerror = () => {
++      widgetCargando = null
++      s.remove()
++      reject(new Error('widget'))
++    }
++    document.head.append(s)
++  })
++  return widgetCargando
++}
++
++export const pedirJSON = async (url, body) => {
++  const r = await fetch(url, {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json' },
++    body: JSON.stringify(body ?? {}),
++  })
++  return { status: r.status, ok: r.ok, json: await r.json().catch(() => ({})) }
++}
++
++/** Consulta el estado de una preinscripción (código + documento). */
++export const consultarInscripcion = (codigo, documento) =>
++  pedirJSON(`${ENDPOINT_PREINSCRIPCION}/${encodeURIComponent(codigo)}/consultar`, { documento })
++
++const fechaLarga = (ms) =>
++  new Intl.DateTimeFormat(LOCALE, {
++    day: 'numeric',
++    month: 'long',
++    year: 'numeric',
++    timeZone: 'America/Bogota',
++  }).format(new Date(ms))
++
++/**
++ * Pago de la inscripción: completo o por cuotas, con el aviso de no reembolso.
++ * `cuenta` es lo que devuelve el servidor (estado, total, pagado, plan de cuotas…).
++ * El <dialog> se cierra mientras el widget de Wompi está abierto (lo taparía)
++ * y vuelve con el resultado: de eso se encargan `antesDeWompi` y `despuesDeWompi`.
++ */
++export default function PagoInscripcion({ cuenta, documento, alActualizar, antesDeWompi, despuesDeWompi, idDe }) {
++  const [forma, setForma] = useState('completo') // 'completo' | 'cuotas'
++  const [cuotas, setCuotas] = useState(2)
++  const [acepta, setAcepta] = useState(false)
++  const [faltaAceptar, setFaltaAceptar] = useState(false)
++  // '' | 'abriendo' | 'verificando' | 'error' | 'cerrado' | estado de Wompi (APPROVED, DECLINED, PENDING…)
++  const [pago, setPago] = useState('')
++  const mensajeRef = useRef(null)
++
++  const elegirPlan = !cuenta.planPago
++  const puedeCuotas = cuenta.maxCuotas >= 2
++  const nCuotas = elegirPlan ? (forma === 'cuotas' && puedeCuotas ? cuotas : 1) : cuenta.planPago.cuotas
++  const plan = elegirPlan
++    ? planCuotas(cuenta.total, nCuotas, Date.now())
++    : cuenta.planPago.montos.map((monto, i) => ({ numero: i + 1, monto, fecha: Date.parse(cuenta.planPago.fechas[i]) }))
++  const cuotasPagadas = cuenta.planPago?.cuotasPagadas ?? 0
++  const siguiente = elegirPlan ? { numero: 1, monto: plan[0].monto } : cuenta.siguiente
++  const pendiente = cuenta.saldo > 0
++  const ocupado = pago === 'abriendo' || pago === 'verificando'
++  const enfocar = () => requestAnimationFrame(() => mensajeRef.current?.focus())
++
++  const actualizar = async () => {
++    const r = await consultarInscripcion(cuenta.codigo, documento).catch(() => null)
++    if (r?.ok) alActualizar(r.json)
++  }
++
++  const pagar = async () => {
++    if (!acepta) {
++      setFaltaAceptar(true)
++      return
++    }
++    const base = `${ENDPOINT_PREINSCRIPCION}/${encodeURIComponent(cuenta.codigo)}`
++    setPago('abriendo')
++    try {
++      const r = await pedirJSON(`${base}/pago`, { aceptaNoReembolso: true, cuotas: elegirPlan ? nCuotas : undefined })
++      if (r.status === 409 && r.json.error === 'pago_en_proceso') return setPago('PENDING')
++      if (r.status === 409) return (await actualizar(), setPago('APPROVED'))
++      if (r.status === 410) return setPago('cerrado')
++      if (!r.ok) throw new Error(String(r.status))
++      await cargarWidgetWompi()
++      const { publicKey, currency, amountInCents, reference, signature, customerData } = r.json
++      const checkout = new window.WidgetCheckout({
++        publicKey,
++        currency,
++        amountInCents,
++        reference,
++        signature,
++        customerData,
++      })
++      antesDeWompi()
++      checkout.open(async (res) => {
++        const tx = res?.transaction
++        despuesDeWompi()
++        if (!tx?.id) return setPago('')
++        setPago('verificando')
++        const v = await pedirJSON(`${base}/verificar`, { transaccion: tx.id }).catch(() => null)
++        // Vale lo que el servidor confirmó con Wompi. Si no pudo confirmarlo, un pago
++        // "aprobado" según el widget queda "en proceso" hasta que llegue el evento de Wompi.
++        setPago(v?.ok ? v.json.status : tx.status === 'APPROVED' ? 'PENDING' : tx.status)
++        await actualizar()
++        enfocar()
++      })
++    } catch {
++      setPago('error')
++    }
++  }
++
++  const etiquetaBoton = !siguiente
++    ? ''
++    : nCuotas > 1 || cuotasPagadas > 0
++      ? T.pago.pagarCuota(siguiente.numero, Math.max(nCuotas, siguiente.numero))
++      : T.pago.pagar
++
++  return (
++    <section className="prein__pago" aria-labelledby={idDe('pago')}>
++      <h3 id={idDe('pago')}>{T.pago.titulo}</h3>
++
++      <p className={`prein__estado prein__estado--${cuenta.estado}`}>
++        {T.pago.estado}: <strong>{T.estados[cuenta.estado]}</strong>
++      </p>
++      {(cuenta.estado === 'inscrito' || pendiente) && (
++        <p className="prein__ayuda">
++          {cuenta.estado === 'inscrito' ? T.estados.inscritoAyuda : T.estados.preinscritoAyuda}
++        </p>
++      )}
++      {cuenta.membresia === 'por_verificar' && <p className="prein__nota">{T.estados.porVerificar}</p>}
++      {cuenta.membresia === 'rechazada' && <p className="prein__nota">{T.estados.rechazada}</p>}
++
++      <dl className="prein__resumen prein__cuentas">
++        <dt>{T.pago.total}</dt>
++        <dd>{formatoCOP(cuenta.total)} COP</dd>
++        {cuenta.pagado > 0 && (
++          <>
++            <dt>{T.pago.pagado}</dt>
++            <dd>{formatoCOP(cuenta.pagado)} COP</dd>
++            <dt>{T.pago.saldo}</dt>
++            <dd>{formatoCOP(cuenta.saldo)} COP</dd>
++          </>
++        )}
++      </dl>
++
++      {pendiente && !cuenta.abierto && <p className="prein__nota">{T.pago.cerrado}</p>}
++
++      {pendiente && cuenta.abierto && !cuenta.pagoDisponible && <p>{T.pago.noDisponible}</p>}
++
++      {pendiente && cuenta.abierto && cuenta.pagoDisponible && (
++        <>
++          {elegirPlan && (
++            <fieldset className="prein__grupo prein__forma">
++              <legend>{T.pago.formaLeyenda}</legend>
++              {puedeCuotas ? (
++                <>
++                  <div className="prein__opciones">
++                    {['completo', 'cuotas'].map((v) => (
++                      <label key={v} className="prein__opcion">
++                        <input
++                          type="radio"
++                          name={idDe('forma')}
++                          value={v}
++                          checked={forma === v}
++                          onChange={() => setForma(v)}
++                          disabled={ocupado}
++                        />
++                        {v === 'completo' ? T.pago.completo : T.pago.porCuotas}
++                      </label>
++                    ))}
++                  </div>
++                  {forma === 'cuotas' && (
++                    <div className="prein__campo prein__ncuotas">
++                      <label htmlFor={idDe('cuotas')}>{T.pago.numeroCuotas}</label>
++                      <select
++                        id={idDe('cuotas')}
++                        value={cuotas}
++                        onChange={(e) => setCuotas(Number(e.target.value))}
++                        disabled={ocupado}
++                      >
++                        {Array.from({ length: cuenta.maxCuotas - 1 }, (_, i) => i + 2).map((n) => (
++                          <option key={n} value={n}>
++                            {n}
++                          </option>
++                        ))}
++                      </select>
++                    </div>
++                  )}
++                  <p className="prein__ayuda">{T.pago.cuotasNota}</p>
++                </>
++              ) : (
++                <p className="prein__ayuda">{T.pago.sinCuotas}</p>
++              )}
++            </fieldset>
++          )}
++
++          {nCuotas > 1 && (
++            <div className="prein__plan-cuotas">
++              <h4>{T.pago.planTitulo}</h4>
++              <ol>
++                {plan.map((c) => (
++                  <li key={c.numero} className={c.numero <= cuotasPagadas ? 'is-pagada' : undefined}>
++                    <span>{T.pago.cuota(c.numero, nCuotas)}</span>
++                    <strong>{formatoCOP(c.monto)} COP</strong>
++                    <small>
++                      {c.numero <= cuotasPagadas
++                        ? `✓ ${T.pago.pagada}`
++                        : elegirPlan && c.numero === 1
++                          ? T.pago.ahora
++                          : T.pago.fechaSugerida(fechaLarga(c.fecha))}
++                    </small>
++                  </li>
++                ))}
++                {siguiente && siguiente.numero > nCuotas && (
++                  <li>
++                    <span>{T.pago.saldoExtra}</span>
++                    <strong>{formatoCOP(siguiente.monto)} COP</strong>
++                  </li>
++                )}
++              </ol>
++            </div>
++          )}
++
++          <div className={`prein__noreembolso${faltaAceptar && !acepta ? ' prein__campo--error' : ''}`}>
++            <p>
++              <strong>{T.pago.noReembolsoTitulo}:</strong> {T.pago.noReembolso}
++            </p>
++            <div className="prein__casilla">
++              <input
++                id={idDe('noreembolso')}
++                type="checkbox"
++                checked={acepta}
++                onChange={(e) => setAcepta(e.target.checked)}
++                aria-required="true"
++                aria-invalid={faltaAceptar && !acepta ? true : undefined}
++                aria-describedby={faltaAceptar && !acepta ? idDe('noreembolso-error') : undefined}
++              />
++              <label htmlFor={idDe('noreembolso')}>{T.pago.aceptaNoReembolso}</label>
++              {faltaAceptar && !acepta && (
++                <p id={idDe('noreembolso-error')} className="prein__error">
++                  {T.pago.errorNoReembolso}
++                </p>
++              )}
++            </div>
++          </div>
++
++          {cuenta.sandbox && <p className="pendiente prein__prueba">{T.pago.sandbox}</p>}
++        </>
++      )}
++
++      <p
++        className={`prein__pago-estado${pago === 'APPROVED' ? ' is-ok' : ''}`}
++        role="status"
++        tabIndex={-1}
++        ref={mensajeRef}
++      >
++        {pago === 'abriendo' && T.pago.abriendo}
++        {pago === 'verificando' && T.pago.verificando}
++        {pago === 'error' && T.pago.errorAbrir}
++        {pago === 'cerrado' && T.pago.cerrado}
++        {(pago === 'PENDING' || (!pago && cuenta.pagoEnProceso)) && T.pago.enProceso}
++        {pago !== 'PENDING' && T.pago.estados[pago]}
++      </p>
++
++      {pendiente && cuenta.abierto && cuenta.pagoDisponible && !cuenta.pagoEnProceso && pago !== 'PENDING' && (
++        <button type="button" className="btn btn--primary" onClick={pagar} disabled={ocupado}>
++          <span className="btn__label">
++            {etiquetaBoton} · {formatoCOP(siguiente.monto)} COP
++          </span>
++          <span className="btn__icon">
++            <ArrowIcon />
++          </span>
++        </button>
++      )}
++    </section>
++  )
++}
+diff --git a/frontend/src/components/Preinscripcion.jsx b/frontend/src/components/Preinscripcion.jsx
+index 29292cd..c08d7eb 100644
+--- a/frontend/src/components/Preinscripcion.jsx
++++ b/frontend/src/components/Preinscripcion.jsx
+@@ -5,7 +5,6 @@ import {
+   INICIO_REGULAR,
+   tarifas,
+   textosPreinscripcion as T,
+-  WIDGET_WOMPI,
+ } from '../i18n/contenido.js'
+ import { idioma } from '../i18n/idioma.js'
+ import { esPendiente } from '../data/pendiente.js'
+@@ -21,34 +20,7 @@ import {
+   validarFormulario,
+ } from '../lib/preinscripcion.js'
+ import { ArrowIcon } from './Icons.jsx'
+-
+-/** Carga el widget de Wompi una sola vez, cuando la persona va a pagar. */
+-let widgetCargando = null
+-function cargarWidgetWompi() {
+-  if (window.WidgetCheckout) return Promise.resolve()
+-  widgetCargando ??= new Promise((resolve, reject) => {
+-    const s = document.createElement('script')
+-    s.src = WIDGET_WOMPI
+-    s.async = true
+-    s.onload = resolve
+-    s.onerror = () => {
+-      widgetCargando = null
+-      s.remove()
+-      reject(new Error('widget'))
+-    }
+-    document.head.append(s)
+-  })
+-  return widgetCargando
+-}
+-
+-const pedirJSON = async (url, body) => {
+-  const r = await fetch(url, {
+-    method: 'POST',
+-    headers: { 'Content-Type': 'application/json' },
+-    body: JSON.stringify(body ?? {}),
+-  })
+-  return { status: r.status, ok: r.ok, json: await r.json().catch(() => ({})) }
+-}
++import PagoInscripcion, { consultarInscripcion, pedirJSON } from './PagoInscripcion.jsx'
+ 
+ /**
+  * HU-18 a HU-21 · Ventana de preinscripción.
+@@ -62,10 +34,10 @@ export default function Preinscripcion() {
+   const [errores, setErrores] = useState({})
+   const [tocados, setTocados] = useState({})
+   const [intento, setIntento] = useState(false)
+-  const [estado, setEstado] = useState('form') // 'form' | 'enviando' | 'listo' | 'error'
++  const [estado, setEstado] = useState('form') // 'form' | 'enviando' | 'listo' | 'error' | 'retomar'
++  // { cuenta: lo que devuelve el servidor, documento, nuevo: si se acaba de preinscribir, modoPrueba }
+   const [resultado, setResultado] = useState(null)
+-  // Pago: '' | 'abriendo' | 'verificando' | 'error' | estado de Wompi (APPROVED, DECLINED, PENDING…)
+-  const [pago, setPago] = useState('')
++  const [retomar, setRetomar] = useState({ codigo: '', documento: '', estado: '' }) // estado: '' | 'buscando' | 'noExiste' | 'error'
+   const pagandoRef = useRef(false)
+   const resumenRef = useRef(null)
+   const tituloListoRef = useRef(null)
+@@ -94,58 +66,44 @@ export default function Preinscripcion() {
+ 
+   const cerrar = () => dialogo.current?.close()
+ 
+-  /**
+-   * Abre el widget de Wompi. El servidor da el monto, la referencia y la firma
+-   * (el secreto nunca llega al navegador). La ventana de preinscripción se cierra
+-   * mientras tanto, porque un <dialog> abierto taparía el widget, y vuelve con el resultado.
+-   */
+-  const pagar = async () => {
+-    const base = `${ENDPOINT_PREINSCRIPCION}/${encodeURIComponent(resultado.codigo)}`
+-    setPago('abriendo')
+-    try {
+-      const r = await pedirJSON(`${base}/pago`)
+-      if (r.status === 409) return setPago('APPROVED')
+-      if (!r.ok) throw new Error(String(r.status))
+-      await cargarWidgetWompi()
+-      const { publicKey, currency, amountInCents, reference, signature, customerData } = r.json
+-      const checkout = new window.WidgetCheckout({
+-        publicKey,
+-        currency,
+-        amountInCents,
+-        reference,
+-        signature,
+-        customerData,
+-      })
+-      pagandoRef.current = true
+-      dialogo.current?.close()
+-      checkout.open(async (res) => {
+-        const tx = res?.transaction
+-        dialogo.current?.showModal()
+-        pagandoRef.current = false
+-        if (!tx?.id) return setPago('')
+-        setPago('verificando')
+-        const v = await pedirJSON(`${base}/verificar`, { transaccion: tx.id }).catch(() => null)
+-        // Vale lo que el servidor confirmó con Wompi. Si no pudo confirmarlo, un pago
+-        // "aprobado" según el widget queda "en proceso" hasta que llegue el evento de Wompi.
+-        setPago(v?.ok ? v.json.status : tx.status === 'APPROVED' ? 'PENDING' : tx.status)
+-        requestAnimationFrame(() => pagoRef.current?.focus())
+-      })
+-    } catch {
+-      setPago('error')
+-    }
+-  }
+-  const pagoRef = useRef(null)
+-
+   const reiniciar = () => {
+     setForm((f) => formularioVacio(f.plan))
+     setErrores({})
+     setTocados({})
+     setIntento(false)
+     setResultado(null)
+-    setPago('')
++    setRetomar({ codigo: '', documento: '', estado: '' })
+     setEstado('form')
+   }
+ 
++  // Mientras el widget de Wompi está abierto, la ventana se cierra (el <dialog> lo taparía).
++  const antesDeWompi = () => {
++    pagandoRef.current = true
++    dialogo.current?.close()
++  }
++  const despuesDeWompi = () => {
++    dialogo.current?.showModal()
++    pagandoRef.current = false
++  }
++
++  /** Volver con el código y el documento para pagar la siguiente cuota o ver el estado. */
++  const buscar = async (ev) => {
++    ev.preventDefault()
++    const codigo = retomar.codigo.trim().toUpperCase()
++    if (!codigo || !retomar.documento.trim()) return setRetomar((r) => ({ ...r, estado: 'noExiste' }))
++    setRetomar((r) => ({ ...r, estado: 'buscando' }))
++    try {
++      const r = await consultarInscripcion(codigo, retomar.documento.trim())
++      if (r.status === 404) return setRetomar((x) => ({ ...x, estado: 'noExiste' }))
++      if (!r.ok) throw new Error(String(r.status))
++      setResultado({ cuenta: r.json, documento: retomar.documento.trim(), nuevo: false })
++      setEstado('listo')
++      requestAnimationFrame(() => tituloListoRef.current?.focus())
++    } catch {
++      setRetomar((x) => ({ ...x, estado: 'error' }))
++    }
++  }
++
+   const actualizar = (campo, valor) => {
+     setForm((f) => {
+       const g = campo === 'plan' ? cambiarPlan(f, valor) : { ...f, [campo]: valor }
+@@ -178,7 +136,19 @@ export default function Preinscripcion() {
+     const datos = { ...datosParaEnviar(form), idioma }
+     const modoPrueba = esPendiente(ENDPOINT_PREINSCRIPCION)
+     try {
+-      let respuesta = { codigo: codigoPreinscripcion(), ...precioVigente(tarifa, Date.now(), INICIO_REGULAR) }
++      const precioHoy = precioVigente(tarifa, Date.now(), INICIO_REGULAR)
++      // Modo de prueba (sin servidor): se arma un resumen local, sin pago.
++      let respuesta = {
++        codigo: codigoPreinscripcion(),
++        nombre: datos.nombre,
++        correo: datos.correo,
++        plan: datos.plan,
++        participacion: datos.participacion,
++        tituloTrabajo: datos.tituloTrabajo,
++        estado: 'preinscrito',
++        total: precioHoy.valor,
++        periodo: precioHoy.periodo,
++      }
+       if (!modoPrueba) {
+         const r = await pedirJSON(ENDPOINT_PREINSCRIPCION, { ...form, idioma })
+         // El servidor valida con las mismas reglas; si algo no pasa, se muestra igual que en el navegador
+@@ -191,8 +161,7 @@ export default function Preinscripcion() {
+         if (!r.ok) throw new Error(String(r.status))
+         respuesta = r.json
+       }
+-      setResultado({ ...respuesta, datos, modoPrueba })
+-      setPago('')
++      setResultado({ cuenta: respuesta, documento: datos.documento, nuevo: true, modoPrueba })
+       setEstado('listo')
+       requestAnimationFrame(() => tituloListoRef.current?.focus())
+     } catch {
+@@ -205,6 +174,7 @@ export default function Preinscripcion() {
+   const precio = precioVigente(tarifa, ahora, INICIO_REGULAR)
+   const listaErrores = Object.entries(errores)
+   const ver = (c) => (intento || tocados[c]) && errores[c]
++  const cuenta = resultado?.cuenta
+ 
+   const Campo = ({ c, tipo = 'text', auto, ayuda, ...resto }) => {
+     const err = ver(c)
+@@ -285,82 +255,55 @@ export default function Preinscripcion() {
+         {estado === 'listo' && resultado ? (
+           <div className="prein__listo">
+             <h2 id={idDe('titulo')} className="prein__titulo" tabIndex={-1} ref={tituloListoRef}>
+-              {T.listo.titulo}
++              {resultado.nuevo ? T.listo.titulo : T.retomar.titulo}
+             </h2>
+             {resultado.modoPrueba && <p className="pendiente prein__prueba">{T.listo.modoPrueba}</p>}
+             <div className="prein__codigo">
+               <span>{T.listo.codigo}</span>
+-              <strong>{resultado.codigo}</strong>
++              <strong>{cuenta.codigo}</strong>
+               <p>{T.listo.codigoAyuda}</p>
+             </div>
+             <h3>{T.listo.resumen}</h3>
+             <dl className="prein__resumen">
+               <dt>{T.listo.nombre}</dt>
+-              <dd>{resultado.datos.nombre}</dd>
++              <dd>{cuenta.nombre}</dd>
+               <dt>{T.listo.correo}</dt>
+-              <dd>{resultado.datos.correo}</dd>
++              <dd>{cuenta.correo}</dd>
+               <dt>{T.listo.plan}</dt>
+-              <dd>{tarifas.find((t) => t.id === resultado.datos.plan)?.categoria}</dd>
++              <dd>{tarifas.find((t) => t.id === cuenta.plan)?.categoria}</dd>
+               <dt>{T.listo.valor}</dt>
+               <dd>
+-                {formatoCOP(resultado.valor)} COP · {T.periodo[resultado.periodo]}
++                {formatoCOP(cuenta.total)} COP · {T.periodo[cuenta.periodo]}
+               </dd>
+               <dt>{T.listo.participacion}</dt>
+-              <dd>{T.participacion[resultado.datos.participacion]}</dd>
+-              {resultado.datos.tituloTrabajo && (
++              <dd>{T.participacion[cuenta.participacion]}</dd>
++              {cuenta.tituloTrabajo && (
+                 <>
+                   <dt>{T.listo.trabajo}</dt>
+-                  <dd>{resultado.datos.tituloTrabajo}</dd>
++                  <dd>{cuenta.tituloTrabajo}</dd>
+                 </>
+               )}
+             </dl>
+             {!resultado.modoPrueba && (
+-              <section className="prein__pago" aria-labelledby={idDe('pago')}>
+-                <h3 id={idDe('pago')}>{T.pago.titulo}</h3>
+-                {!resultado.pagoDisponible ? (
+-                  <p>{T.pago.noDisponible}</p>
+-                ) : (
+-                  <>
+-                    {resultado.sandbox && pago !== 'APPROVED' && (
+-                      <p className="pendiente prein__prueba">{T.pago.sandbox}</p>
+-                    )}
+-                    <p
+-                      className={`prein__pago-estado${pago === 'APPROVED' ? ' is-ok' : ''}`}
+-                      role="status"
+-                      tabIndex={-1}
+-                      ref={pagoRef}
+-                    >
+-                      {pago === 'abriendo' && T.pago.abriendo}
+-                      {pago === 'verificando' && T.pago.verificando}
+-                      {pago === 'error' && T.pago.errorAbrir}
+-                      {T.pago.estados[pago]}
+-                    </p>
+-                    {pago !== 'APPROVED' && pago !== 'PENDING' && (
+-                      <button
+-                        type="button"
+-                        className="btn btn--primary"
+-                        onClick={pagar}
+-                        disabled={pago === 'abriendo' || pago === 'verificando'}
+-                      >
+-                        <span className="btn__label">
+-                          {pago && pago !== 'abriendo' && pago !== 'verificando' ? T.pago.reintentar : T.pago.pagar} ·{' '}
+-                          {formatoCOP(resultado.valor)} COP
+-                        </span>
+-                        <span className="btn__icon">
+-                          <ArrowIcon />
+-                        </span>
+-                      </button>
+-                    )}
+-                  </>
+-                )}
+-              </section>
++              <PagoInscripcion
++                cuenta={cuenta}
++                documento={resultado.documento}
++                alActualizar={(nueva) => setResultado((r) => ({ ...r, cuenta: nueva }))}
++                antesDeWompi={antesDeWompi}
++                despuesDeWompi={despuesDeWompi}
++                idDe={idDe}
++              />
++            )}
++            {resultado.nuevo && (
++              <>
++                <h3>{T.listo.pasos}</h3>
++                <ul className="prein__pasos">
++                  {T.listo.pasosLista.map((p) => (
++                    <li key={p}>{p}</li>
++                  ))}
++                </ul>
++              </>
+             )}
+-            <h3>{T.listo.pasos}</h3>
+-            <ul className="prein__pasos">
+-              {T.listo.pasosLista.map((p) => (
+-                <li key={p}>{p}</li>
+-              ))}
+-            </ul>
+             <div className="prein__acciones">
+               <button type="button" className="btn btn--ghost" onClick={cerrar}>
+                 <span className="btn__label">{T.listo.cerrar}</span>
+@@ -370,12 +313,68 @@ export default function Preinscripcion() {
+               </button>
+             </div>
+           </div>
++        ) : estado === 'retomar' ? (
++          <form className="prein__form" noValidate onSubmit={buscar}>
++            <h2 id={idDe('titulo')} className="prein__titulo">
++              {T.retomar.titulo}
++            </h2>
++            <p className="prein__entrada">{T.retomar.entrada}</p>
++            <div className="prein__rejilla">
++              <div className="prein__campo">
++                <label htmlFor={idDe('r-codigo')}>{T.retomar.codigo}</label>
++                <input
++                  id={idDe('r-codigo')}
++                  value={retomar.codigo}
++                  onChange={(e) => setRetomar((r) => ({ ...r, codigo: e.target.value, estado: '' }))}
++                  autoCapitalize="characters"
++                  autoComplete="off"
++                  spellCheck="false"
++                  aria-describedby={idDe('r-codigo-ayuda')}
++                />
++                <p id={idDe('r-codigo-ayuda')} className="prein__ayuda">
++                  {T.retomar.codigoAyuda}
++                </p>
++              </div>
++              <div className="prein__campo">
++                <label htmlFor={idDe('r-documento')}>{T.retomar.documento}</label>
++                <input
++                  id={idDe('r-documento')}
++                  value={retomar.documento}
++                  onChange={(e) => setRetomar((r) => ({ ...r, documento: e.target.value, estado: '' }))}
++                  autoComplete="off"
++                />
++              </div>
++            </div>
++            {(retomar.estado === 'noExiste' || retomar.estado === 'error') && (
++              <p className="prein__errores" role="alert">
++                {T.retomar[retomar.estado]}
++              </p>
++            )}
++            <div className="prein__acciones">
++              <button type="submit" className="btn btn--primary" disabled={retomar.estado === 'buscando'}>
++                <span className="btn__label">
++                  {retomar.estado === 'buscando' ? T.retomar.buscando : T.retomar.buscar}
++                </span>
++                <span className="btn__icon">
++                  <ArrowIcon />
++                </span>
++              </button>
++              <button type="button" className="btn btn--ghost" onClick={() => setEstado('form')}>
++                <span className="btn__label">{T.retomar.volver}</span>
++              </button>
++            </div>
++          </form>
+         ) : (
+           <form className="prein__form" noValidate onSubmit={enviar}>
+             <h2 id={idDe('titulo')} className="prein__titulo">
+               {T.titulo}
+             </h2>
+             <p className="prein__entrada">{T.entrada}</p>
++            {!esPendiente(ENDPOINT_PREINSCRIPCION) && (
++              <button type="button" className="prein__retomar" onClick={() => setEstado('retomar')}>
++                {T.retomarAbrir}
++              </button>
++            )}
+ 
+             {intento && listaErrores.length > 0 && (
+               <div className="prein__errores" role="alert" tabIndex={-1} ref={resumenRef}>
+@@ -421,35 +420,10 @@ export default function Preinscripcion() {
+             </fieldset>
+ 
+             {form.plan === 'miembro' && (
+-              <fieldset
+-                className={`prein__grupo${ver('vinculo') ? ' prein__campo--error' : ''}`}
+-                aria-describedby={ver('vinculo') ? idDe('vinculo-error') : undefined}
+-              >
+-                <legend id={idDe('vinculo')} tabIndex={-1}>
+-                  {T.vinculoLeyenda}
+-                </legend>
+-                <div className="prein__opciones">
+-                  {Object.entries(T.vinculo).map(([v, txt]) => (
+-                    <label key={v} className="prein__opcion">
+-                      <input
+-                        type="radio"
+-                        name="vinculo"
+-                        value={v}
+-                        checked={form.vinculo === v}
+-                        onChange={() => actualizar('vinculo', v)}
+-                      />
+-                      {txt}
+-                    </label>
+-                  ))}
+-                </div>
+-                {ver('vinculo') && (
+-                  <p id={idDe('vinculo-error')} className="prein__error">
+-                    {T.errores[errores.vinculo]}
+-                  </p>
+-                )}
+-                <p className="prein__ayuda">{T.vinculoNota}</p>
+-                {form.vinculo === 'ieee' &&
+-                  Campo({ c: 'numeroIEEE', inputMode: 'numeric', ayuda: T.numeroIEEEAyuda, etiqueta: T.numeroIEEE })}
++              <fieldset className="prein__grupo">
++                <legend>{T.miembroLeyenda}</legend>
++                {Campo({ c: 'numeroIEEE', inputMode: 'numeric', ayuda: T.numeroIEEEAyuda, etiqueta: T.numeroIEEE })}
++                <p className="prein__ayuda">{T.miembroNota}</p>
+               </fieldset>
+             )}
+ 
+diff --git a/frontend/src/data/congreso.js b/frontend/src/data/congreso.js
+index cad4d1b..23bbb65 100644
+--- a/frontend/src/data/congreso.js
++++ b/frontend/src/data/congreso.js
+@@ -83,6 +83,12 @@ export const cifras = [
+ export const FIN_PREVENTA_ISO = '2027-04-30T23:59:59-05:00'
+ export const INICIO_REGULAR = new Date(FIN_PREVENTA_ISO).getTime() + 1000
+ 
++/* Cierre de inscripciones: el pago completo (también por cuotas) tiene que quedar
++   hecho ANTES del 1 de agosto de 2027, hora de Colombia (lo pidió la Rama).
++   Desde ese momento el servidor ya no recibe pagos. */
++export const CIERRE_INSCRIPCIONES_ISO = '2027-08-01T00:00:00-05:00'
++export const CIERRE_INSCRIPCIONES = new Date(CIERRE_INSCRIPCIONES_ISO).getTime()
++
+ export const periodos = {
+   preventa: { nombre: 'Preventa', cuando: 'Hasta el 30 de abril de 2027', corto: 'Hasta 30 abr 2027 · 11:59 p. m.' },
+   regular: { nombre: 'Regular', cuando: 'Desde el 1 de mayo de 2027', corto: 'Desde 1 may 2027' },
+@@ -91,8 +97,8 @@ export const periodos = {
+ export const tarifas = [
+   {
+     id: 'miembro',
+-    categoria: 'Miembros IEEE o Unisimón',
+-    detalle: 'Miembros de IEEE o de la Universidad Simón Bolívar.',
++    categoria: 'Miembros IEEE',
++    detalle: 'Miembros de IEEE con membresía vigente. Verificamos tu número de membresía con la IEEE.',
+     preventa: 55000,
+     regular: 75000,
+   },
+diff --git a/frontend/src/data/en/congreso.js b/frontend/src/data/en/congreso.js
+index cbc93df..e1fca4b 100644
+--- a/frontend/src/data/en/congreso.js
++++ b/frontend/src/data/en/congreso.js
+@@ -74,8 +74,8 @@ export const periodos = {
+ 
+ const TEXTO_TARIFA = {
+   miembro: {
+-    categoria: 'IEEE or Unisimón members',
+-    detalle: 'Members of IEEE or of Universidad Simón Bolívar.',
++    categoria: 'IEEE members',
++    detalle: 'IEEE members with an active membership. We verify your membership number with IEEE.',
+   },
+   externo: {
+     categoria: 'Non-members and external',
+diff --git a/frontend/src/data/en/fechas.js b/frontend/src/data/en/fechas.js
+index 6b9ba83..28c7270 100644
+--- a/frontend/src/data/en/fechas.js
++++ b/frontend/src/data/en/fechas.js
+@@ -8,6 +8,7 @@ const TITULO = {
+   'cierre-preventa': 'Early bird registration closes',
+   'cierre-envios': 'Last day to submit papers (11:59 p.m., Colombia time)',
+   notificacion: 'Final notification',
++  'cierre-inscripciones': 'Registration closes: last day to complete payment, including installments',
+   evento: 'Congress',
+ }
+ 
+diff --git a/frontend/src/data/en/preinscripcion.js b/frontend/src/data/en/preinscripcion.js
+index 941f6f3..2668cb9 100644
+--- a/frontend/src/data/en/preinscripcion.js
++++ b/frontend/src/data/en/preinscripcion.js
+@@ -10,11 +10,12 @@ export const textos = {
+   planLeyenda: 'Choose your rate',
+   planAyuda: 'You can change it here before sending.',
+   periodo: { preventa: 'Early bird', regular: 'Regular rate' },
+-  vinculoLeyenda: 'Why do you qualify for the member rate?',
+-  vinculo: { ieee: 'I am an IEEE member', unisimon: 'I am from Universidad Simón Bolívar' },
+-  vinculoNota: 'The university or the Branch will check your affiliation before payment.',
++  miembroLeyenda: 'Your IEEE membership',
+   numeroIEEE: 'IEEE membership number',
+   numeroIEEEAyuda: '8 or 9 digits. You can find it in your ieee.org account.',
++  miembroNota:
++    'The member rate is only for IEEE members. The Branch verifies your number with IEEE: you are registered once it is verified. If it cannot be verified, the non-member rate applies and you pay the difference.',
++  retomarAbrir: 'Already pre-registered? Pay your next installment or check your status',
+   participacionLeyenda: 'How will you take part?',
+   participacion: {
+     asistente: 'Attend',
+@@ -64,7 +65,6 @@ export const textos = {
+   enviar: 'Send pre-registration',
+   enviando: 'Sending…',
+   nombresCampo: {
+-    vinculo: 'Member rate',
+     numeroIEEE: 'IEEE membership number',
+     participacion: 'Participation',
+     tituloTrabajo: 'Paper title',
+@@ -88,7 +88,6 @@ export const textos = {
+     correo: 'Write a valid email, for example name@email.com.',
+     indicativo: 'Write the country code with +, for example +57.',
+     telefono: 'Write only the number, 7 to 15 digits, without the country code.',
+-    vinculo: 'Choose whether you are an IEEE member or from Universidad Simón Bolívar.',
+     numeroIEEE: 'The membership number has 8 or 9 digits.',
+     participacion: 'Choose how you will take part.',
+     tituloTrabajo: 'The title must be 5 to 300 characters long.',
+@@ -109,8 +108,8 @@ export const textos = {
+     trabajo: 'Paper',
+     pasos: 'What’s next',
+     pasosLista: [
+-      'Pay for your registration with Wompi, right here. You can also pay later with your code.',
+-      'Your registration is complete once Wompi confirms the payment.',
++      'Pay for your registration with Wompi, right here: in full or in installments. You can also pay later with your code and your ID number.',
++      'While part of the payment is pending you are pre-registered. Once you complete it, you are registered.',
+       'Universidad Simón Bolívar handles payment.',
+       'If you are presenting a paper, you can submit it once your registration is paid.',
+     ],
+@@ -119,8 +118,53 @@ export const textos = {
+     otra: 'Make another pre-registration',
+     cerrar: 'Close',
+   },
++  retomar: {
++    titulo: 'Your registration',
++    entrada: 'Write the code we gave you when you pre-registered and your ID number.',
++    codigo: 'Pre-registration code',
++    codigoAyuda: 'It starts with TC27-, for example TC27-ABC234.',
++    documento: 'ID number',
++    buscar: 'See my registration',
++    buscando: 'Searching…',
++    noExiste: 'We could not find a pre-registration with that code and ID number. Check both.',
++    error: 'We could not look up your registration. Check your connection and try again.',
++    volver: 'Back to the form',
++  },
++  estados: {
++    preinscrito: 'Pre-registered',
++    inscrito: 'Registered',
++    preinscritoAyuda: 'Your payment is not complete yet. Once you complete it, you are registered.',
++    inscritoAyuda: 'Your payment is complete. See you at the congress!',
++    porVerificar: 'Your IEEE membership is being verified. You are registered once the Branch confirms it.',
++    rechazada:
++      'We could not verify your IEEE membership: your registration moved to the non-member rate and you must pay the difference.',
++  },
+   pago: {
+     titulo: 'Payment',
++    estado: 'Status',
++    total: 'Registration total',
++    pagado: 'Paid',
++    saldo: 'Left to pay',
++    formaLeyenda: 'How do you want to pay?',
++    completo: 'Full payment',
++    porCuotas: 'In installments',
++    numeroCuotas: 'Number of installments',
++    cuotasNota:
++      'You choose how many installments to pay, one per month. All of them must be paid before August 1, 2027 (registration closes). Until you complete the payment, the email will only confirm that you are pre-registered; once you complete it, you will be registered.',
++    sinCuotas: 'There is no longer time to pay in installments before registration closes: payment is in full.',
++    planTitulo: 'Your payment plan',
++    cuota: (n, total) => `Installment ${n} of ${total}`,
++    saldoExtra: 'Payment of the difference',
++    fechaSugerida: (f) => `pay by ${f}`,
++    pagada: 'paid',
++    ahora: 'paid now, when you choose the plan',
++    noReembolsoTitulo: 'Important',
++    noReembolso: 'Payments will not be refunded.',
++    aceptaNoReembolso: 'I understand and accept that payments will not be refunded.',
++    errorNoReembolso: 'To pay, confirm that you understand payments will not be refunded.',
++    pagarCuota: (n, total) => `Pay installment ${n} of ${total} with Wompi`,
++    cerrado: 'Registration closed on August 1, 2027: payments are no longer accepted.',
++    enProceso: 'You have a payment in process. Wait for Wompi to confirm it before paying another installment.',
+     pagar: 'Pay with Wompi',
+     reintentar: 'Try the payment again',
+     abriendo: 'Opening Wompi…',
+@@ -128,7 +172,7 @@ export const textos = {
+     sandbox:
+       'Wompi test mode (sandbox): no real money is charged. Use card 4242 4242 4242 4242 (approved) or 4111 1111 1111 1111 (declined), with any future date and any 3-digit CVC.',
+     estados: {
+-      APPROVED: 'Payment approved! Your registration is complete.',
++      APPROVED: 'Payment approved!',
+       PENDING: 'Your payment is being processed. We will email you when Wompi confirms it.',
+       DECLINED: 'The payment was declined. You can try again with another payment method.',
+       VOIDED: 'The payment was voided. You can try again.',
+diff --git a/frontend/src/data/fechas.js b/frontend/src/data/fechas.js
+index 508be76..ea8580c 100644
+--- a/frontend/src/data/fechas.js
++++ b/frontend/src/data/fechas.js
+@@ -47,6 +47,11 @@ export const fechasClave = [
+     fecha: '2027-05-01',
+   },
+   { id: 'notificacion', titulo: 'Última notificación', fecha: '2027-05-08' },
++  {
++    id: 'cierre-inscripciones',
++    titulo: 'Cierre de inscripciones: último día para completar el pago, también por cuotas',
++    fecha: '2027-07-31',
++  },
+   { id: 'evento', titulo: 'Congreso', fecha: INICIO_EVENTO, fechaFin: FIN_EVENTO },
+ ]
+ 
+diff --git a/frontend/src/data/preinscripcion.js b/frontend/src/data/preinscripcion.js
+index fb5d42a..5c054cf 100644
+--- a/frontend/src/data/preinscripcion.js
++++ b/frontend/src/data/preinscripcion.js
+@@ -23,11 +23,12 @@ export const textos = {
+   planLeyenda: 'Elige tu tarifa',
+   planAyuda: 'Puedes cambiarla aquí antes de enviar.',
+   periodo: { preventa: 'Preventa', regular: 'Tarifa regular' },
+-  vinculoLeyenda: '¿Por qué aplicas a la tarifa de miembro?',
+-  vinculo: { ieee: 'Soy miembro IEEE', unisimon: 'Soy de la Universidad Simón Bolívar' },
+-  vinculoNota: 'La universidad o la Rama verificarán tu vínculo antes del pago.',
++  miembroLeyenda: 'Tu membresía IEEE',
+   numeroIEEE: 'Número de membresía IEEE',
+   numeroIEEEAyuda: 'Son 8 o 9 dígitos. Lo encuentras en tu cuenta de ieee.org.',
++  miembroNota:
++    'La tarifa de miembro es solo para miembros IEEE. La Rama verifica tu número con la IEEE: quedas inscrito cuando esté verificado. Si no se puede verificar, se cobra la tarifa de no miembro y pagas la diferencia.',
++  retomarAbrir: '¿Ya te preinscribiste? Paga tu siguiente cuota o mira tu estado',
+   participacionLeyenda: '¿Cómo vas a participar?',
+   participacion: {
+     asistente: 'Asistir',
+@@ -78,7 +79,6 @@ export const textos = {
+   enviando: 'Enviando…',
+   /** Nombre corto de cada campo en el resumen de errores. */
+   nombresCampo: {
+-    vinculo: 'Tarifa de miembro',
+     numeroIEEE: 'Número de membresía IEEE',
+     participacion: 'Participación',
+     tituloTrabajo: 'Título del trabajo',
+@@ -101,7 +101,6 @@ export const textos = {
+     correo: 'Escribe un correo válido, por ejemplo nombre@correo.com.',
+     indicativo: 'Escribe el indicativo con +, por ejemplo +57.',
+     telefono: 'Escribe solo el número, de 7 a 15 dígitos, sin el indicativo.',
+-    vinculo: 'Elige si eres miembro IEEE o de la Universidad Simón Bolívar.',
+     numeroIEEE: 'El número de membresía tiene 8 o 9 dígitos.',
+     participacion: 'Elige cómo vas a participar.',
+     tituloTrabajo: 'El título debe tener entre 5 y 300 caracteres.',
+@@ -122,8 +121,8 @@ export const textos = {
+     trabajo: 'Trabajo',
+     pasos: 'Qué sigue',
+     pasosLista: [
+-      'Paga tu inscripción con Wompi, aquí mismo. También puedes pagar después con tu código.',
+-      'Tu inscripción queda completa cuando Wompi confirme el pago.',
++      'Paga tu inscripción con Wompi, aquí mismo: completa o por cuotas. También puedes pagar después con tu código y tu documento.',
++      'Mientras te falte por pagar quedas preinscrito. Cuando completes el pago quedas inscrito.',
+       'El cobro lo hace la Universidad Simón Bolívar.',
+       'Si vas a presentar un trabajo, puedes postularlo cuando tengas la inscripción pagada.',
+     ],
+@@ -132,8 +131,53 @@ export const textos = {
+     otra: 'Hacer otra preinscripción',
+     cerrar: 'Cerrar',
+   },
++  retomar: {
++    titulo: 'Tu inscripción',
++    entrada: 'Escribe el código que te dimos al preinscribirte y tu número de documento.',
++    codigo: 'Código de preinscripción',
++    codigoAyuda: 'Empieza por TC27-, por ejemplo TC27-ABC234.',
++    documento: 'Número de documento',
++    buscar: 'Ver mi inscripción',
++    buscando: 'Buscando…',
++    noExiste: 'No encontramos una preinscripción con ese código y ese documento. Revisa los dos datos.',
++    error: 'No pudimos consultar tu inscripción. Revisa tu conexión e inténtalo de nuevo.',
++    volver: 'Volver al formulario',
++  },
++  estados: {
++    preinscrito: 'Preinscrito',
++    inscrito: 'Inscrito',
++    preinscritoAyuda: 'Te falta completar el pago. Cuando lo completes, quedas inscrito.',
++    inscritoAyuda: 'Tu pago está completo. ¡Nos vemos en el congreso!',
++    porVerificar: 'Tu membresía IEEE está en verificación. Quedas inscrito cuando la Rama la confirme.',
++    rechazada:
++      'No pudimos verificar tu membresía IEEE: tu inscripción pasó a la tarifa de no miembro y debes pagar la diferencia.',
++  },
+   pago: {
+     titulo: 'Pago',
++    estado: 'Estado',
++    total: 'Total de la inscripción',
++    pagado: 'Pagado',
++    saldo: 'Te falta',
++    formaLeyenda: '¿Cómo quieres pagar?',
++    completo: 'Pago completo',
++    porCuotas: 'Por cuotas',
++    numeroCuotas: 'Número de cuotas',
++    cuotasNota:
++      'Tú eliges en cuántas cuotas pagas, una por mes. Todas deben quedar pagadas antes del 1 de agosto de 2027 (cierre de inscripciones). Mientras te falte por pagar, el correo te confirmará solo que estás preinscrito; cuando completes el pago, quedarás inscrito.',
++    sinCuotas: 'Ya no alcanza el tiempo para pagar por cuotas antes del cierre de inscripciones: el pago es completo.',
++    planTitulo: 'Tu plan de pagos',
++    cuota: (n, total) => `Cuota ${n} de ${total}`,
++    saldoExtra: 'Pago de la diferencia',
++    fechaSugerida: (f) => `pagar hasta el ${f}`,
++    pagada: 'pagada',
++    ahora: 'se paga ahora, al elegir el plan',
++    noReembolsoTitulo: 'Importante',
++    noReembolso: 'El dinero no será reembolsado después de su pago.',
++    aceptaNoReembolso: 'Entiendo y acepto que el dinero no será reembolsado después de su pago.',
++    errorNoReembolso: 'Para pagar, marca que entiendes que el dinero no será reembolsado.',
++    pagarCuota: (n, total) => `Pagar cuota ${n} de ${total} con Wompi`,
++    cerrado: 'Las inscripciones cerraron el 1 de agosto de 2027: ya no se reciben pagos.',
++    enProceso: 'Tienes un pago en proceso. Espera a que Wompi lo confirme antes de pagar otra cuota.',
+     pagar: 'Pagar con Wompi',
+     reintentar: 'Intentar el pago de nuevo',
+     abriendo: 'Abriendo Wompi…',
+@@ -141,7 +185,7 @@ export const textos = {
+     sandbox:
+       'Modo de pruebas de Wompi (sandbox): no se cobra dinero real. Usa la tarjeta 4242 4242 4242 4242 (aprobada) o 4111 1111 1111 1111 (rechazada), con cualquier fecha futura y cualquier CVC de 3 dígitos.',
+     estados: {
+-      APPROVED: '¡Pago aprobado! Tu inscripción está completa.',
++      APPROVED: '¡Pago aprobado!',
+       PENDING: 'Tu pago está en proceso. Te avisaremos al correo cuando Wompi lo confirme.',
+       DECLINED: 'El pago fue rechazado. Puedes intentarlo de nuevo con otro medio de pago.',
+       VOIDED: 'El pago fue anulado. Puedes intentarlo de nuevo.',
+diff --git a/frontend/src/lib/cuotas.js b/frontend/src/lib/cuotas.js
+new file mode 100644
+index 0000000..4430e3e
+--- /dev/null
++++ b/frontend/src/lib/cuotas.js
+@@ -0,0 +1,54 @@
++// Pago de la inscripción por cuotas, sin React, para poder probarlo y para que el
++// backend use exactamente las mismas cuentas (backend/src/app.js).
++//
++// Reglas (las dio la Rama):
++// - La persona elige en cuántas cuotas paga.
++// - Todas las cuotas tienen que estar pagadas antes del cierre de inscripciones
++//   (1 de agosto de 2027). Por eso hay una cuota por mes como máximo: el número
++//   de cuotas posible depende de cuántos meses faltan para el cierre.
++// - Mientras falte plata, la persona queda "preinscrita"; cuando completa el pago,
++//   "inscrita". El dinero no se reembolsa después de pagado.
++
++/** Suma meses a una fecha sin pasarse de mes (31 de enero + 1 mes = 28 o 29 de febrero). */
++export function sumarMeses(ms, meses) {
++  const d = new Date(ms)
++  const dia = d.getUTCDate()
++  d.setUTCDate(1)
++  d.setUTCMonth(d.getUTCMonth() + meses)
++  const ultimo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()
++  d.setUTCDate(Math.min(dia, ultimo))
++  return d.getTime()
++}
++
++/** Cuántas cuotas caben antes del cierre (una por mes, la primera hoy). 0 si ya cerró. */
++export function maxCuotas(ahora, cierre) {
++  let n = 0
++  while (sumarMeses(ahora, n) < cierre) n++
++  return n
++}
++
++/**
++ * Plan de pagos: montos en pesos enteros (la última cuota se lleva lo que sobra
++ * al dividir) y la fecha hasta la que se sugiere pagar cada cuota.
++ */
++export function planCuotas(total, cuotas, ahora) {
++  const base = Math.floor(total / cuotas)
++  return Array.from({ length: cuotas }, (_, i) => ({
++    numero: i + 1,
++    monto: i === cuotas - 1 ? total - base * (cuotas - 1) : base,
++    fecha: sumarMeses(ahora, i),
++  }))
++}
++
++/**
++ * Monto de la siguiente cuota. `pagados` son los montos ya pagados (en pesos).
++ * La última cuota paga todo lo que falta, por si el total cambió (por ejemplo,
++ * si la membresía IEEE no se pudo verificar y pasa a la tarifa de no miembro).
++ */
++export function montoSiguienteCuota(plan, pagados) {
++  const saldo = plan.total - pagados.reduce((a, b) => a + b, 0)
++  if (saldo <= 0) return 0
++  const siguiente = pagados.length + 1
++  if (siguiente >= plan.cuotas) return saldo
++  return Math.min(plan.montos[siguiente - 1], saldo)
++}
+diff --git a/frontend/src/lib/preinscripcion.js b/frontend/src/lib/preinscripcion.js
+index 14d42aa..c50f2e8 100644
+--- a/frontend/src/lib/preinscripcion.js
++++ b/frontend/src/lib/preinscripcion.js
+@@ -27,8 +27,7 @@ const presentaTrabajo = (f) => f.participacion === 'ponente' || f.participacion
+ export function formularioVacio(plan = 'externo') {
+   return {
+     plan,
+-    vinculo: '', // solo para plan 'miembro': 'ieee' o 'unisimon'
+-    numeroIEEE: '',
++    numeroIEEE: '', // obligatorio en el plan 'miembro' (solo miembros IEEE)
+     participacion: 'asistente', // uno de PARTICIPACIONES
+     tituloTrabajo: '', // solo para 'ponente' y 'coautor'
+     nombre: '',
+@@ -76,11 +75,10 @@ export function validarCampo(campo, f) {
+     case 'institucion':
+     case 'programa':
+       return v ? '' : 'requerido'
+-    case 'vinculo':
+-      if (f.plan !== 'miembro') return ''
+-      return v === 'ieee' || v === 'unisimon' ? '' : 'vinculo'
+     case 'numeroIEEE':
+-      if (f.plan !== 'miembro' || f.vinculo !== 'ieee') return ''
++      // La tarifa de miembro es solo para miembros IEEE. El número se verifica
++      // después con la IEEE (backend/src/membresia.js); aquí solo el formato.
++      if (f.plan !== 'miembro') return ''
+       if (!v) return 'requerido'
+       return /^\d{8,9}$/.test(soloDigitos(v)) && soloDigitos(v) === v.replace(/\s/g, '') ? '' : 'numeroIEEE'
+     case 'participacion':
+@@ -99,7 +97,6 @@ export function validarCampo(campo, f) {
+ }
+ 
+ export const CAMPOS_VALIDADOS = [
+-  'vinculo',
+   'numeroIEEE',
+   'participacion',
+   'tituloTrabajo',
+@@ -127,7 +124,7 @@ export function validarFormulario(f) {
+ /** HU-19. Cambia de plan sin perder lo escrito; borra lo que solo aplica al plan miembro. */
+ export function cambiarPlan(f, plan) {
+   if (plan === f.plan) return f
+-  return plan === 'miembro' ? { ...f, plan } : { ...f, plan, vinculo: '', numeroIEEE: '' }
++  return plan === 'miembro' ? { ...f, plan } : { ...f, plan, numeroIEEE: '' }
+ }
+ 
+ /** Precio que se paga hoy: preventa hasta el fin de la preventa, después regular. */
+@@ -144,10 +141,7 @@ export function datosParaEnviar(f, ahora = new Date()) {
+   if (d.tipoDocumento === 'CC') d.documento = d.documento.replace(/[.\s]/g, '')
+   d.correo = d.correo.toLowerCase()
+   d.telefono = soloDigitos(d.telefono)
+-  if (d.plan !== 'miembro') {
+-    d.vinculo = ''
+-    d.numeroIEEE = ''
+-  }
++  d.numeroIEEE = d.plan === 'miembro' ? soloDigitos(d.numeroIEEE) : ''
+   if (!presentaTrabajo(d)) d.tituloTrabajo = ''
+   else d.tituloTrabajo = d.tituloTrabajo.replace(/\s+/g, ' ')
+   d.fecha = ahora.toISOString()
+diff --git a/frontend/src/styles/preinscripcion.css b/frontend/src/styles/preinscripcion.css
+index 0035f06..3db7951 100644
+--- a/frontend/src/styles/preinscripcion.css
++++ b/frontend/src/styles/preinscripcion.css
+@@ -506,3 +506,112 @@
+   color: var(--gold-200);
+   font-weight: 600;
+ }
++
++/* ── Volver con el código (pagar la siguiente cuota) ── */
++.prein__retomar {
++  display: inline-block;
++  margin: 0 0 1rem;
++  padding: 0;
++  border: 0;
++  background: none;
++  color: var(--gold-200);
++  font: inherit;
++  font-size: 0.9rem;
++  text-align: left;
++  text-decoration: underline;
++  text-underline-offset: 3px;
++  cursor: pointer;
++}
++
++.prein__retomar:hover {
++  color: var(--ink);
++}
++
++/* ── Estado: preinscrito / inscrito ── */
++.prein__estado {
++  margin: 0;
++  color: var(--ink);
++}
++
++.prein__estado strong {
++  display: inline-block;
++  margin-left: 0.25rem;
++  padding: 0.1rem 0.6rem;
++  border: 1px solid var(--line-strong);
++  border-radius: 999px;
++}
++
++.prein__estado--inscrito strong {
++  border-color: var(--gold-200);
++  color: var(--gold-200);
++}
++
++.prein__nota {
++  margin: 0.75rem 0 0;
++  padding: 0.6rem 0.8rem;
++  border-left: 3px solid var(--gold-200);
++  color: var(--ink);
++}
++
++.prein__cuentas {
++  margin-top: 0.75rem;
++}
++
++.prein__forma {
++  margin-top: 1rem;
++}
++
++.prein__ncuotas {
++  max-width: 12rem;
++  margin-top: 0.75rem;
++}
++
++/* ── Plan de cuotas ── */
++.prein__plan-cuotas h4 {
++  margin: 1rem 0 0.5rem;
++  font-size: 0.95rem;
++}
++
++.prein__plan-cuotas ol {
++  display: grid;
++  gap: 0.4rem;
++  margin: 0;
++  padding: 0;
++  list-style: none;
++}
++
++.prein__plan-cuotas li {
++  display: grid;
++  grid-template-columns: 1fr auto;
++  gap: 0.1rem 1rem;
++  padding: 0.5rem 0.75rem;
++  border: 1px solid var(--line-strong);
++  border-radius: 4px;
++}
++
++.prein__plan-cuotas small {
++  grid-column: 1 / -1;
++  opacity: 0.75;
++}
++
++.prein__plan-cuotas li.is-pagada {
++  border-color: var(--gold-200);
++}
++
++.prein__plan-cuotas li.is-pagada small {
++  color: var(--gold-200);
++  opacity: 1;
++}
++
++/* ── Aviso de no reembolso ── */
++.prein__noreembolso {
++  margin-top: 1rem;
++  padding: 0.75rem 1rem;
++  border: 1px solid var(--gold-200);
++  border-radius: 4px;
++}
++
++.prein__noreembolso > p {
++  margin: 0 0 0.5rem;
++  color: var(--ink);
++}
+-- 
+2.43.0
+

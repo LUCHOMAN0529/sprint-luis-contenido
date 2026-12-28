@@ -58,8 +58,16 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 - El precio y las reglas se leen de `frontend/src/` y no se repiten. Si las llaves no son de sandbox, el servidor no arranca.
 - Las preinscripciones se guardan en `backend/datos/preinscripciones.json`, que está fuera de git. **Para producción hay que pasarlas a una base de datos.**
 - Las llaves van en `backend/.env`, que no se sube a GitHub. El modelo de variables está en `backend/.env.example`.
-- Pruebas: `cd backend && npm test` (5).
+- Pruebas: `cd backend && npm test` (8).
 - **Probado con la cuenta sandbox del tesorero (Jimmy):** un pago aprobado de $95.000 con referencia `TC27-…-1` y tarjeta de prueba 4242.
+
+## Pedidos de la Rama (Jimmy, diciembre de 2026)
+
+- **Coautores:** la preinscripción tiene la opción «coautor (colaborador de un autor)». Autor y coautor escriben el título del trabajo. Máximo 2 autores por trabajo y los dos pagan.
+- **Reglas:** máximo 2 autores, idioma español o inglés, y el botón del PDF descarga el formato IEEE que mandó la Rama.
+- **Tarifa de miembro solo para miembros IEEE:** se quitó la opción «Soy de la Universidad Simón Bolívar». El número de membresía es obligatorio y la Rama lo verifica a mano en el Membership Validator de vTools, con las rutas de administración (ver `backend/LEEME.md`). Queda listo para conectar la API de la IEEE cuando la Rama la consiga. Si no se verifica, se cobra la tarifa de no miembro y la persona paga la diferencia.
+- **Pago por cuotas:** después de enviar la preinscripción, la persona elige entre pago completo o por cuotas (una por mes, todas antes del 1 de agosto de 2027). Antes de abrir Wompi tiene que aceptar que «el dinero no será reembolsado después de su pago». Para la siguiente cuota vuelve con su código y su documento.
+- **Estados:** **preinscrito** mientras falte plata o falte verificar la membresía, e **inscrito** cuando todo está completo. Los correos de cada estado ya están escritos, pero no se envían hasta que se defina la cuenta de correo.
 
 ## Cambios en archivos de Adam (Sprint 1, por la fecha nueva: 19 de agosto de 2027, un solo día)
 
@@ -86,9 +94,10 @@ Las cinco historias de Luis del Sprint 1, con la misma estructura que las seccio
 - HU-07: los conferencistas llegan el próximo mes. Mientras tanto se ve «Próximamente».
 - HU-08: permiso de la Presidencia de la Rama para usar los logos, y el enlace de la Rama. En `data/congreso.js` hay un comentario que dice «no se usa el logo de IEEE ni el de ninguna sociedad»: confirmar si eso aplica también a la franja de avales.
 - HU-09: fecha de apertura de la convocatoria (sale «Por definir»).
-- HU-10: idioma y máximo de autores (Comité científico) y PDF de reglas. El formato para autores trae tres indicaciones para que el comité las confirme: versión anónima para la revisión doble ciego, aval de ética si hay datos de personas e imágenes de al menos 300 ppp.
+- HU-10: decidir cuál formato vale, si el IEEE de la Rama (dos columnas, con autores) o la plantilla anónima propia; hoy están los dos botones. Confirmar el idioma. El formato para autores trae tres indicaciones para que el comité las confirme: versión anónima para la revisión doble ciego, aval de ética si hay datos de personas e imágenes de al menos 300 ppp.
 - Wompi: la cuenta es la del tesorero de la Rama (Jimmy). Antes de cobrar de verdad, la Presidencia de la Rama debe confirmar que el dinero llega a esa cuenta, y hay que cambiar los textos que dicen «el cobro lo hace la Universidad Simón Bolívar» (también en el aviso de privacidad). Falta además la URL de eventos (webhook) cuando el backend esté publicado, una base de datos en lugar del archivo JSON y regenerar las llaves de prueba. Revisar con Laura que el backend le sirva así.
-- HU-18 a HU-21: que Jurídica apruebe el aviso de privacidad.
+- HU-18 a HU-21: que Jurídica apruebe el aviso de privacidad. En enero de 2027 otro comité manda los campos definitivos (Excel) y una maqueta (Canva) de la preinscripción.
+- Cuotas y membresía: definir la cuenta que envía los correos, pedir a IEEE Meetings & Events el acceso a la API de validación para este evento y poner `ADMIN_TOKEN` en el `.env` del servidor.
 - HU-40: revisar la traducción con alguien del comité. El logo del menú y el formato para autores siguen en español.
 - Sede: el mapa busca «Universidad Simón Bolívar Sede 3, Barranquilla». Con la dirección marcaba el Teatro José Consuegra Higgins.
 
